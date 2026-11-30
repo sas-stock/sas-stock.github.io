@@ -163,24 +163,40 @@ function fournisseurDivers() {
   if (!t) { t = { id: C.uid(), type: 'fournisseur', nom: 'Divers', tel: '' }; C.db.tiers.push(t); }
   return t.id;
 }
+/* champ date (calendrier du téléphone) pour les formulaires */
+const champArrBase = champ;
+champ = function (c) {
+  if (c.t !== 'date') return champArrBase(c);
+  return '<label class="ch"><span>' + esc(c.l) + '</span><input name="' + c.n + '" type="date" value="' + esc(c.v || '') + '"' + (c.max ? ' max="' + c.max + '"' : '') + (c.req ? ' required' : '') + '></label>';
+};
+const jourISO = t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+/* « 2026-11-28 » → ce jour-là à midi ; aujourd'hui → maintenant */
+function dateArrivage(v) {
+  const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(v || ''); if (!m) return Date.now();
+  if (v === jourISO(Date.now())) return Date.now();
+  const t = new Date(+m[1], +m[2] - 1, +m[3], 12).getTime();
+  if (t > Date.now()) throw new Error('La date d’arrivage ne peut pas être dans le futur.');
+  return t;
+}
 function formAchatRapide(id) {
   const a = C.article(id); if (!a) return;
   const fours = C.db.tiers.filter(t => t.type === 'fournisseur').sort((x, y) => x.nom.localeCompare(y.nom));
-  const ch = [{ t: 'texte', l: 'Nouvel arrivage de « ' + a.nom + ' ». Le stock augmente et l’arrivage du jour apparaît dans Stock > Arrivages.' },
+  const ch = [{ t: 'texte', l: 'Nouvel arrivage de « ' + a.nom + ' ». Le stock augmente et l’arrivage apparaît dans Stock > Arrivages, à la date choisie.' },
     { n: 'qte', l: 'Quantité reçue', t: 'nombre', req: 1 },
+    { n: 'date', l: 'Date d’arrivage', t: 'date', v: jourISO(Date.now()), max: jourISO(Date.now()), req: 1 },
     { n: 'pu', l: 'Prix d’achat unitaire', t: 'nombre', v: a.pa || '' },
     { n: 'fournisseurId', l: 'Fournisseur', t: 'select', opts: [['', 'Sans fournisseur']].concat(fours.map(t => [t.id, t.nom])), v: dernierFournisseur(id) }];
   if (C.db.depots.length > 1) ch.push({ n: 'depotId', l: 'Reçu dans', t: 'select', opts: C.db.depots.map(d => [d.id, d.nom]) });
   ch.push({ n: 'paye', l: 'Montant payé au fournisseur (vide = tout est payé)', t: 'nombre' }, { n: 'ref', l: 'N° du bon de livraison (facultatif)' });
   formulaire('+ Achat', ch, v => {
-    const qte = num(v.qte), pu = v.pu === '' ? (a.pa || 0) : num(v.pu), paye = v.paye === '' ? null : num(v.paye);
+    const date = dateArrivage(v.date), qte = num(v.qte), pu = v.pu === '' ? (a.pa || 0) : num(v.pu), paye = v.paye === '' ? null : num(v.paye);
     if (!(qte > 0)) throw new Error('Indiquez la quantité reçue.');
     if (!(pu >= 0)) throw new Error('Prix d’achat incorrect.');
     if (paye != null && !(paye >= 0)) throw new Error('Montant payé incorrect.');
     if (!v.fournisseurId && paye != null && paye < qte * pu) throw new Error('Choisissez le fournisseur pour noter ce qui reste à lui payer.');
     const ac = C.creerAchat({ lignes: [{ articleId: id, qte, pu }], fournisseurId: v.fournisseurId || fournisseurDivers(),
-      depotId: v.depotId || C.db.depots[0].id, ref: (v.ref || '').trim(), paye, userId: S.user.id });
-    return () => { ficheArticle(id); toast('Arrivage enregistré : +' + F(qte) + ' en stock (achat ' + ac.num + ')'); };
+      depotId: v.depotId || C.db.depots[0].id, ref: (v.ref || '').trim(), paye, date, userId: S.user.id });
+    return () => { ficheArticle(id); toast('Arrivage du ' + new Date(date).toLocaleDateString('fr-FR') + ' enregistré : +' + F(qte) + ' en stock (achat ' + ac.num + ')'); };
   }, { ok: 'Enregistrer l’arrivage' });
 }
 A.achatRapide = d => { if (admin()) formAchatRapide(d.id); };
