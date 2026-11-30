@@ -143,3 +143,44 @@ V.reglages = function () {
 };
 CH.optTraits = (v, el) => { C.db.meta.opt.traitsFact = el.checked; sauver(); majTraits(); toast(el.checked ? 'Les factures auront un trait entre chaque article' : 'Factures sans trait entre les articles'); };
 }
+
+/* ---------- fiche article : « + Achat » — un arrivage en deux secondes, sans repasser par Journaux > Achats ----------
+   Enregistre un vrai achat d'une seule ligne : le stock augmente, le prix d'achat moyen se recalcule,
+   et l'arrivage apparaît dans Stock > Arrivages avec sa date (aucun nouvel article n'est créé). */
+const ficheArticleAchatBase = ficheArticle;
+ficheArticle = function (id) {
+  ficheArticleAchatBase(id);
+  if (!admin()) return;
+  const h = $('#modale [data-a="histoArticle"]'), rang = h && h.parentNode;
+  if (rang) rang.insertAdjacentHTML('beforebegin', '<button class="btn p large" style="margin-top:14px" data-a="achatRapide" data-id="' + id + '">' + ic('ajout') + 'Achat</button>');
+};
+function dernierFournisseur(id) {
+  for (let i = C.db.achats.length - 1; i >= 0; i--) { const ac = C.db.achats[i]; if (!ac.annule && ac.lignes.some(l => l.articleId === id) && C.tiers(ac.fournisseurId)) return ac.fournisseurId; }
+  return '';
+}
+function fournisseurDivers() {
+  let t = C.db.tiers.find(x => x.type === 'fournisseur' && x.nom.toLowerCase() === 'divers');
+  if (!t) { t = { id: C.uid(), type: 'fournisseur', nom: 'Divers', tel: '' }; C.db.tiers.push(t); }
+  return t.id;
+}
+function formAchatRapide(id) {
+  const a = C.article(id); if (!a) return;
+  const fours = C.db.tiers.filter(t => t.type === 'fournisseur').sort((x, y) => x.nom.localeCompare(y.nom));
+  const ch = [{ t: 'texte', l: 'Nouvel arrivage de « ' + a.nom + ' ». Le stock augmente et l’arrivage du jour apparaît dans Stock > Arrivages.' },
+    { n: 'qte', l: 'Quantité reçue', t: 'nombre', req: 1 },
+    { n: 'pu', l: 'Prix d’achat unitaire', t: 'nombre', v: a.pa || '' },
+    { n: 'fournisseurId', l: 'Fournisseur', t: 'select', opts: [['', 'Sans fournisseur']].concat(fours.map(t => [t.id, t.nom])), v: dernierFournisseur(id) }];
+  if (C.db.depots.length > 1) ch.push({ n: 'depotId', l: 'Reçu dans', t: 'select', opts: C.db.depots.map(d => [d.id, d.nom]) });
+  ch.push({ n: 'paye', l: 'Montant payé au fournisseur (vide = tout est payé)', t: 'nombre' }, { n: 'ref', l: 'N° du bon de livraison (facultatif)' });
+  formulaire('+ Achat', ch, v => {
+    const qte = num(v.qte), pu = v.pu === '' ? (a.pa || 0) : num(v.pu), paye = v.paye === '' ? null : num(v.paye);
+    if (!(qte > 0)) throw new Error('Indiquez la quantité reçue.');
+    if (!(pu >= 0)) throw new Error('Prix d’achat incorrect.');
+    if (paye != null && !(paye >= 0)) throw new Error('Montant payé incorrect.');
+    if (!v.fournisseurId && paye != null && paye < qte * pu) throw new Error('Choisissez le fournisseur pour noter ce qui reste à lui payer.');
+    const ac = C.creerAchat({ lignes: [{ articleId: id, qte, pu }], fournisseurId: v.fournisseurId || fournisseurDivers(),
+      depotId: v.depotId || C.db.depots[0].id, ref: (v.ref || '').trim(), paye, userId: S.user.id });
+    return () => { ficheArticle(id); toast('Arrivage enregistré : +' + F(qte) + ' en stock (achat ' + ac.num + ')'); };
+  }, { ok: 'Enregistrer l’arrivage' });
+}
+A.achatRapide = d => { if (admin()) formAchatRapide(d.id); };

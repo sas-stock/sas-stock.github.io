@@ -74,6 +74,7 @@ function calculAlertes() {
 }
 /* ---------- nouveautés de chaque mise à jour ---------- */
 const NOUVEAUTES = [
+  { v: '2.12.2', l: ['Fiche d’un article : nouveau bouton « + Achat ». Indiquez la quantité reçue : le stock augmente et l’arrivage du jour apparaît dans Stock > Arrivages, sans créer l’article une deuxième fois.'] },
   { v: '2.11.0', l: ['Nouvel écran « Relances » (menu Plus) : vos clients qui doivent de l’argent, du plus ancien au plus récent, avec un bouton qui ouvre WhatsApp avec le message déjà écrit, citant la facture concernée. La date de chaque relance est enregistrée.',
     'Nouveau compte : 7 jours d’essai gratuit, avec vos vraies données. Tout est conservé quand la licence est activée.',
     'La cloche s’anime quand une nouvelle alerte arrive, et les notifications apparaissent une par une.'] },
