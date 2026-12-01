@@ -89,6 +89,10 @@
 
   /* ---------- stock ---------- */
   C.qte = function (aid, did) { return (C.db.stock[aid] || {})[did] || 0; };
+  C.sorties = function (l, dep) { // [[dépôt, quantité], …] d'où sort (ou revient) une ligne ; sans répartition : tout le dépôt de la pièce
+    if (l.rep) { var r = []; for (var d in l.rep) if (l.rep[d] > 0) r.push([d, l.rep[d]]); if (r.length) return r; }
+    return [[dep, l.qte]];
+  };
   C.qteTot = function (aid) { var s = C.db.stock[aid] || {}, t = 0; for (var k in s) t += s[k]; return t; };
   function mouv(aid, did, qte, type, ref, userId, date, note) {
     C.touche();
@@ -137,13 +141,28 @@
       if (!a) throw err('Article introuvable.');
       if (!(l.qte > 0)) throw err('Quantité invalide pour ' + a.nom + '.');
       if (!(l.pu >= 0)) throw err('Prix invalide pour ' + a.nom + '.');
-      besoin[a.id] = (besoin[a.id] || 0) + l.qte;
+      var rp = null;
+      if (l.rep) { // quantités réparties entre plusieurs dépôts
+        var somme = 0; rp = {};
+        for (var d in l.rep) {
+          var q = Math.round(l.rep[d] * 1000) / 1000;
+          if (!(q > 0)) continue;
+          if (!C.depot(d)) throw err('Dépôt introuvable pour ' + a.nom + '.');
+          rp[d] = q; somme += q;
+        }
+        if (Math.abs(somme - l.qte) > 1e-6) throw err('Répartition par dépôt incorrecte pour ' + a.nom + '.');
+        var ks = Object.keys(rp); if (!ks.length || (ks.length === 1 && ks[0] === o.depotId)) rp = null;
+      }
+      var nl = { articleId: a.id, nom: a.nom, qte: l.qte, pu: l.pu, pa: a.pa || 0 };
+      if (l.lot) nl.lot = l.lot;
+      if (rp) nl.rep = rp;
+      C.sorties(nl, o.depotId).forEach(function (x) { var k = a.id + '|' + x[0]; besoin[k] = (besoin[k] || 0) + x[1]; });
       total += l.qte * l.pu;
-      lignes.push(l.lot ? { articleId: a.id, nom: a.nom, qte: l.qte, pu: l.pu, pa: a.pa || 0, lot: l.lot } : { articleId: a.id, nom: a.nom, qte: l.qte, pu: l.pu, pa: a.pa || 0 });
+      lignes.push(nl);
     });
-    if (!C.db.meta.opt.venteSansStock) for (var aid in besoin) {
-      var dispo = C.qte(aid, o.depotId);
-      if (dispo < besoin[aid]) throw err('Stock insuffisant pour ' + C.article(aid).nom + ' : ' + dispo + ' disponible(s).');
+    if (!C.db.meta.opt.venteSansStock) for (var k in besoin) {
+      var aid = k.split('|')[0], did = k.slice(aid.length + 1), dispo = C.qte(aid, did);
+      if (dispo < besoin[k] - 1e-9) throw err('Stock insuffisant pour ' + C.article(aid).nom + (did !== o.depotId ? ' dans ' + C.depot(did).nom : '') + ' : ' + dispo + ' disponible(s).');
     }
     var brut = total, rem = C.calcRemise(brut, o.remise);
     total = brut - rem;
@@ -156,7 +175,7 @@
     if (rem > 0) { v.brut = brut; v.remise = rem; if (o.remise && o.remise.t === 'p') v.remiseP = o.remise.v; }
     if (o.remplace) v.remplace = o.remplace;
     if (paye > 0) v.mode = o.mode || 'Espèces';
-    lignes.forEach(function (l) { if (!l.libre) mouv(l.articleId, o.depotId, -l.qte, 'vente', v.num, o.userId, v.date); });
+    lignes.forEach(function (l) { if (!l.libre) C.sorties(l, o.depotId).forEach(function (x) { mouv(l.articleId, x[0], -x[1], 'vente', v.num, o.userId, v.date); }); });
     C.db.ventes.push(v);
     return v;
   };
@@ -165,7 +184,7 @@
     var v = par(C.db.ventes, id);
     if (!v || v.annule) throw err('Vente déjà annulée.');
     v.annule = true; v.annulePar = userId; v.annuleLe = Date.now();
-    v.lignes.forEach(function (l) { if (!l.libre) mouv(l.articleId, v.depotId, l.qte, 'annulation', v.num, userId); });
+    v.lignes.forEach(function (l) { if (!l.libre) C.sorties(l, v.depotId).forEach(function (x) { mouv(l.articleId, x[0], x[1], 'annulation', v.num, userId); }); });
   };
 
   /* ---------- retours et remboursements ---------- */
@@ -190,7 +209,17 @@
       var reste = l.qte - (deja[x.i] || 0);
       if (x.qte > reste) throw err('Pour ' + l.nom + ' : ' + reste + ' au maximum (le reste a déjà été repris).');
       brut += x.qte * l.pu;
-      lignes.push({ i: x.i, articleId: l.articleId, libre: !!l.libre, nom: l.nom, qte: x.qte, pu: l.pu, pa: l.pa || 0 });
+      var nl = { i: x.i, articleId: l.articleId, libre: !!l.libre, nom: l.nom, qte: x.qte, pu: l.pu, pa: l.pa || 0 };
+      if (l.rep && !o.depotId) { // chaque quantité revient dans le dépôt d'où elle est sortie
+        var dejaD = {};
+        C.listeRetours().forEach(function (r0) { if (r0.annule || r0.venteId !== v.id) return;
+          r0.lignes.forEach(function (y) { if (String(y.i) === String(x.i)) C.sorties(y, r0.depotId).forEach(function (s) { dejaD[s[0]] = (dejaD[s[0]] || 0) + s[1]; }); }); });
+        var rr = {}, reste2 = x.qte;
+        C.sorties(l, v.depotId).forEach(function (s) { var c = Math.min(reste2, Math.max(0, Math.round((s[1] - (dejaD[s[0]] || 0)) * 1000) / 1000)); if (c > 0) { rr[s[0]] = c; reste2 = Math.round((reste2 - c) * 1000) / 1000; } });
+        if (reste2 > 0) rr[v.depotId] = (rr[v.depotId] || 0) + reste2;
+        var kr = Object.keys(rr); if (!(kr.length === 1 && kr[0] === v.depotId)) nl.rep = rr;
+      }
+      lignes.push(nl);
     });
     if (!lignes.length) throw err('Indiquez la quantité reprise pour au moins un article.');
     var total = v.remise > 0 && v.brut > 0 ? Math.round(brut * v.total / v.brut) : brut; // la remise de la facture s'applique aussi au retour
@@ -203,7 +232,7 @@
     }
     var r = { id: C.uid(), num: C.numero('T'), date: o.date || Date.now(), userId: o.userId, venteId: v.id, venteNum: v.num,
               clientId: v.clientId || '', depotId: o.depotId || v.depotId, lignes: lignes, total: total, mode: mode, motif: o.motif || '', annule: false };
-    lignes.forEach(function (l) { if (!l.libre) mouv(l.articleId, r.depotId, l.qte, 'retour', r.num, o.userId, r.date); });
+    lignes.forEach(function (l) { if (!l.libre) C.sorties(l, r.depotId).forEach(function (x) { mouv(l.articleId, x[0], x[1], 'retour', r.num, o.userId, r.date); }); });
     C.listeRetours().push(r);
     return r;
   };
@@ -211,9 +240,9 @@
     C.touche();
     var r = par(C.listeRetours(), id);
     if (!r || r.annule) throw err('Retour déjà annulé.');
-    r.lignes.forEach(function (l) { if (!l.libre && C.qte(l.articleId, r.depotId) < l.qte) throw err('Impossible : ' + l.nom + ' est déjà reparti de ce dépôt.'); });
+    r.lignes.forEach(function (l) { if (!l.libre) C.sorties(l, r.depotId).forEach(function (x) { if (C.qte(l.articleId, x[0]) < x[1]) throw err('Impossible : ' + l.nom + ' est déjà reparti de ' + (x[0] === r.depotId || !C.depot(x[0]) ? 'ce dépôt' : C.depot(x[0]).nom) + '.'); }); });
     r.annule = true; r.annulePar = userId; r.annuleLe = Date.now();
-    r.lignes.forEach(function (l) { if (!l.libre) mouv(l.articleId, r.depotId, -l.qte, 'annulation', r.num, userId); });
+    r.lignes.forEach(function (l) { if (!l.libre) C.sorties(l, r.depotId).forEach(function (x) { mouv(l.articleId, x[0], -x[1], 'annulation', r.num, userId); }); });
   };
 
   C.remplacerVente = function (id, o) { // corriger une facture : annule l'ancienne et crée la nouvelle, ou ne change rien en cas d'erreur

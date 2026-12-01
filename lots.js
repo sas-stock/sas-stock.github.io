@@ -243,3 +243,126 @@ ticketVente = function (id, nouveau) {
   if (f) f.insertAdjacentHTML('beforebegin', '<p class="info nonimp" style="display:block;margin-bottom:10px">Vente du ' + esc(jourLong(v.date).toLowerCase()) +
     ', enregistrée le ' + new Date(v.saisieLe).toLocaleDateString('fr-FR') + ' à ' + new Date(v.saisieLe).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) + '.</p>');
 };
+
+/* ---------- caisse : un même article sorti de plusieurs dépôts ---------- */
+/* La ligne du panier garde rep = { dépôt: quantité } ; la facture n'affiche qu'une ligne, le détail reste dans les mouvements. */
+const dispoDepot = (aid, did, p) => { // pendant une correction, ce que l'ancienne facture avait sorti compte comme disponible
+  let q = C.qte(aid, did);
+  if (p && p.remplace) { const v = C.par(C.db.ventes, p.remplace); if (v && !v.annule) v.lignes.forEach(l => { if (l.articleId === aid && !l.libre) C.sorties(l, v.depotId).forEach(x => { if (x[0] === did) q += x[1]; }); }); }
+  return Math.round(q * 1000) / 1000;
+};
+const ordreDepots = dv => [dv].concat(C.db.depots.filter(d => d.id !== dv.id));
+const sansLimite = (did, dv) => !!C.db.meta.opt.venteSansStock && did === dv.id;
+const repDe = (l, dv) => l.rep && Object.keys(l.rep).length ? Object.assign({}, l.rep) : { [dv.id]: l.qte > 0 ? l.qte : 0 };
+const r3 = x => Math.round(x * 1000) / 1000;
+const autreDepot = (aid, dv, p) => C.db.depots.length > 1 && C.db.depots.some(d => d.id !== dv.id && dispoDepot(aid, d.id, p) > 0);
+const aRepartir = (l, dv, p) => !l.libre && C.db.depots.length > 1 && (autreDepot(l.articleId, dv, p) || (l.rep && Object.keys(l.rep).some(k => k !== dv.id)));
+function nettoieRep(l, dv) {
+  if (!l.rep) return;
+  const r = {}; Object.keys(l.rep).forEach(k => { if (l.rep[k] > 0) r[k] = r3(l.rep[k]); });
+  const ks = Object.keys(r); l.rep = ks.length && !(ks.length === 1 && ks[0] === dv.id) ? r : undefined;
+}
+function ajusteRep(l, q, dv, p) { // nouvelle quantité totale : on ajoute d'abord au dépôt de la caisse, on retire d'abord des autres
+  const r = repDe(l, dv), ordre = ordreDepots(dv).map(d => d.id); let s = r3(Object.values(r).reduce((a, b) => a + b, 0));
+  if (q > s) { let k = r3(q - s);
+    ordre.forEach(d => { if (k <= 0) return; const max = sansLimite(d, dv) ? Infinity : dispoDepot(l.articleId, d, p); const c = Math.min(k, r3(max - (r[d] || 0))); if (c > 0) { r[d] = r3((r[d] || 0) + c); k = r3(k - c); } });
+    if (k > 0) r[dv.id] = r3((r[dv.id] || 0) + k); }
+  else if (q < s) { let k = r3(s - q);
+    ordre.slice().reverse().forEach(d => { if (k <= 0 || !r[d]) return; const c = Math.min(k, r[d]); r[d] = r3(r[d] - c); k = r3(k - c); }); }
+  l.rep = r; l.qte = q; nettoieRep(l, dv);
+}
+const resumeRep = l => Object.keys(l.rep || {}).map(k => ((C.depot(k) || {}).nom || 'Dépôt') + ' ' + F(l.rep[k])).join(' · ');
+
+/* la fenêtre de choix */
+function ouvreRep(i, aid, plusUn) {
+  const p = S.panier, dv = depotVente(), a = C.article(aid); if (!a) return;
+  const l = i >= 0 ? p.lignes[i] : null, q = l ? repDe(l, dv) : {};
+  if (plusUn) { const d = ordreDepots(dv).find(x => (sansLimite(x.id, dv) ? Infinity : dispoDepot(aid, x.id, p)) > (q[x.id] || 0)) || dv; q[d.id] = r3((q[d.id] || 0) + 1); }
+  S.rep = { i, aid, q };
+  const montres = ordreDepots(dv).filter(d => d.id === dv.id || dispoDepot(aid, d.id, p) > 0 || q[d.id] > 0);
+  ouvrir(a.nom, '<p class="petit doux" style="margin-bottom:10px">Choisissez combien sort de chaque dépôt. Le client ne verra qu’une seule ligne sur la facture.</p>' +
+    '<div class="liste panier" id="repl" style="margin-bottom:10px">' + montres.map(d => { const dis = dispoDepot(aid, d.id, p);
+      return '<div class="pl" data-d="' + esc(d.id) + '"><div class="nm"><span>' + esc(d.nom) + (d.id === dv.id ? ' <span class="doux petit">(caisse)</span>' : '') + '</span></div>' +
+        '<span class="st">Disponible : ' + F(dis) + '</span>' +
+        '<div class="qg"><button data-a="rpMoins" aria-label="Enlever 1 de ' + esc(d.nom) + '">−</button><input inputmode="decimal" data-in="rpq" value="' + (q[d.id] > 0 ? q[d.id] : '') + '" placeholder="0" aria-label="Quantité sortie de ' + esc(d.nom) + '"><button data-a="rpPlus" aria-label="Ajouter 1 de ' + esc(d.nom) + '">+</button></div></div>'; }).join('') + '</div>' +
+    '<div class="carte compte">' + cl('Quantité totale', '<span id="rptot">' + F(r3(Object.values(q).reduce((x, y) => x + y, 0))) + '</span>', 'tot') + '</div>' +
+    '<button class="btn m large" style="margin-top:10px" data-a="rpOk">' + (l ? 'Mettre à jour le panier' : 'Ajouter au panier') + '</button>');
+}
+function poseRep(did, v) {
+  const p = S.panier, dv = depotVente(), max = sansLimite(did, dv) ? Infinity : dispoDepot(S.rep.aid, did, p);
+  v = Math.max(0, Math.min(max, r3(v)));
+  if (v > 0) S.rep.q[did] = v; else delete S.rep.q[did];
+  const t = $('#rptot'); if (t) t.textContent = F(r3(Object.values(S.rep.q).reduce((x, y) => x + y, 0)));
+  return v;
+}
+function pasRep(el, k) {
+  const pl = el.closest('.pl'), d = pl.dataset.d, v = poseRep(d, (S.rep.q[d] || 0) + k);
+  $('[data-in=rpq]', pl).value = v || '';
+}
+A.rpPlus = (d, el) => { const pl = el.closest('.pl'), avant = S.rep.q[pl.dataset.d] || 0; pasRep(el, 1); if ((S.rep.q[pl.dataset.d] || 0) === avant) toast('Plus de stock dans ce dépôt.', true); };
+A.rpMoins = (d, el) => pasRep(el, -1);
+I.rpq = (val, el) => { const pl = el.closest('.pl'), v = poseRep(pl.dataset.d, val.trim() === '' ? 0 : num(val)); if (val.trim() !== '' && String(v) !== val.trim()) el.value = v || ''; };
+A.rpOk = () => {
+  const p = S.panier, dv = depotVente(), r = S.rep; if (!r) return;
+  const tot = r3(Object.values(r.q).reduce((x, y) => x + y, 0));
+  if (!(tot > 0)) return toast('Indiquez au moins une quantité.', true);
+  let l = r.i >= 0 ? p.lignes[r.i] : null;
+  if (!l) { const a = C.article(r.aid); l = { articleId: r.aid, qte: 0, pu: a.pv }; p.lignes.push(l); }
+  l.rep = Object.assign({}, r.q); l.qte = tot; nettoieRep(l, dv);
+  S.rep = null; fermer(); rendre();
+};
+
+/* ouverture : en cliquant l'article (recherche, favoris) ou le bouton de la ligne du panier */
+const pAjouteRepBase = A.pAjoute;
+A.pAjoute = (d, el) => {
+  const a = C.article(d.id), p = S.panier, dv = depotVente();
+  if (!a || !autreDepot(a.id, dv, p)) return pAjouteRepBase(d, el);
+  const i = p.lignes.findIndex(x => x.articleId === d.id && !x.libre);
+  ouvreRep(i, d.id, true);
+};
+A.pRep = (d, el) => { const i = +el.closest('.pl').dataset.i, l = S.panier.lignes[i]; if (l) ouvreRep(i, l.articleId, false); };
+const caisseRepBase = V.caisse;
+V.caisse = function () {
+  let h = caisseRepBase();
+  const p = S.panier, dv = depotVente();
+  p.lignes.forEach((l, i) => {
+    if (!aRepartir(l, dv, p)) return;
+    const txt = l.rep ? 'Sort de : ' + resumeRep(l) : 'Sort de : ' + dv.nom + ' ' + F(l.qte > 0 ? l.qte : 0);
+    const b = '<button type="button" class="btn mini" style="grid-column:1/-1;justify-self:start;margin-top:2px" data-a="pRep">' + esc(txt) + ' · changer</button>';
+    h = h.replace(new RegExp('(<div class="pl" data-i="' + i + '">[\\s\\S]*?<span class="st">[^<]*</span>)'), '$1' + b);
+  });
+  return h;
+};
+/* quantité changée dans le panier : la répartition suit */
+['pPlus', 'pMoins'].forEach(k => { const base = A[k]; A[k] = (d, el) => {
+  const l = S.panier.lignes[+el.closest('.pl').dataset.i];
+  if (!l || !l.rep) return base(d, el);
+  const q0 = l.qte > 0 ? l.qte : 0; if (k === 'pMoins' && q0 <= 1) return;
+  ajusteRep(l, r3(q0 + (k === 'pPlus' ? 1 : -1)), depotVente(), S.panier); rendre();
+}; });
+const pqRepBase = I.pq;
+I.pq = (v, el) => { pqRepBase(v, el); const l = S.panier.lignes[+el.closest('.pl').dataset.i]; if (l && l.rep && l.qte > 0) { ajusteRep(l, l.qte, depotVente(), S.panier);
+  const b = $('[data-a=pRep]', el.closest('.pl')); if (b) b.textContent = 'Sort de : ' + (l.rep ? resumeRep(l) : depotVente().nom + ' ' + F(l.qte)) + ' · changer'; } };
+/* validation : la répartition accompagne chaque ligne */
+const pValiderRepBase = A.pValider;
+A.pValider = () => {
+  const reps = S.panier.lignes.map(l => l.rep), avant = C.creerVente;
+  C.creerVente = function (o) { o.lignes.forEach((l, i) => { if (reps[i]) l.rep = Object.assign({}, reps[i]); }); return avant.call(this, o); };
+  try { pValiderRepBase(); } finally { C.creerVente = avant; }
+};
+/* sur la vente (écran, pas la facture imprimée) : d'où sont sortis les articles */
+const ticketVenteRepBase = ticketVente;
+ticketVente = function (id, nouveau) {
+  ticketVenteRepBase(id, nouveau);
+  const v = C.par(C.db.ventes, id); if (!v) return;
+  const L = v.lignes.filter(l => l.rep); if (!L.length) return;
+  const f = $('#modale .facture');
+  if (f) f.insertAdjacentHTML('beforebegin', '<p class="info nonimp" style="display:block;margin-bottom:10px">Sorti de plusieurs dépôts : ' + L.map(l => '<b>' + esc(l.nom) + '</b> (' + esc(resumeRep(l)) + ')').join(', ') + '.</p>');
+};
+/* retour : chaque quantité revient dans son dépôt d'origine */
+const formRetourRepBase = A.formRetour;
+A.formRetour = d => {
+  formRetourRepBase(d);
+  const v = C.par(C.db.ventes, d.id); if (!v || !v.lignes.some(l => l.rep)) return;
+  const pp = $('#modale p.petit.doux'); if (pp) pp.textContent = 'Indiquez les quantités que le client ramène. Elles reviennent en stock dans le dépôt d’où elles sont sorties.';
+};

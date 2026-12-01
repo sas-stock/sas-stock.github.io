@@ -8,7 +8,7 @@ const IC_SCAN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stro
 /* ---------- caisse ---------- */
 function stockVisible(a, dv, p) { // pendant une correction, les articles de l'ancienne facture comptent comme disponibles
   let q = C.qte(a.id, dv.id);
-  if (p.remplace) { const v = C.par(C.db.ventes, p.remplace); if (v && !v.annule && v.depotId === dv.id) v.lignes.forEach(l => { if (l.articleId === a.id) q += l.qte; }); }
+  if (p.remplace) { const v = C.par(C.db.ventes, p.remplace); if (v && !v.annule) v.lignes.forEach(l => { if (l.articleId === a.id && !l.libre) C.sorties(l, v.depotId).forEach(x => { if (x[0] === dv.id) q += x[1]; }); }); }
   return q;
 }
 function favoris() {
