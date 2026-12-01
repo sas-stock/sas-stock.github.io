@@ -312,13 +312,17 @@ A.rpOk = () => {
   S.rep = null; fermer(); rendre();
 };
 
-/* ouverture : en cliquant l'article (recherche, favoris) ou le bouton de la ligne du panier */
+/* toucher l'article : il va au panier depuis le dépôt de la caisse ; la fenêtre ne s'ouvre que si ce dépôt n'en a pas assez.
+   Pour sortir d'un autre dépôt, bouton « Sort de : … · changer » sur la ligne du panier. */
 const pAjouteRepBase = A.pAjoute;
 A.pAjoute = (d, el) => {
   const a = C.article(d.id), p = S.panier, dv = depotVente();
   if (!a || !autreDepot(a.id, dv, p)) return pAjouteRepBase(d, el);
-  const i = p.lignes.findIndex(x => x.articleId === d.id && !x.libre);
-  ouvreRep(i, d.id, true);
+  const i = p.lignes.findIndex(x => x.articleId === d.id && !x.libre), l = i >= 0 ? p.lignes[i] : null;
+  const dejaCaisse = l ? (l.rep ? (l.rep[dv.id] || 0) : (l.qte > 0 ? l.qte : 0)) : 0;
+  if (!sansLimite(dv.id, dv) && dispoDepot(a.id, dv.id, p) < dejaCaisse + 1) return ouvreRep(i, d.id, true);
+  if (l && l.rep) { ajusteRep(l, r3((l.qte > 0 ? l.qte : 0) + 1), dv, p); S.focusRech = !!el && !el.closest('.favs'); return rendre(); }
+  pAjouteRepBase(d, el);
 };
 A.pRep = (d, el) => { const i = +el.closest('.pl').dataset.i, l = S.panier.lignes[i]; if (l) ouvreRep(i, l.articleId, false); };
 const caisseRepBase = V.caisse;
@@ -336,12 +340,13 @@ V.caisse = function () {
 /* quantité changée dans le panier : la répartition suit */
 ['pPlus', 'pMoins'].forEach(k => { const base = A[k]; A[k] = (d, el) => {
   const l = S.panier.lignes[+el.closest('.pl').dataset.i];
-  if (!l || !l.rep) return base(d, el);
+  if (!l || l.libre || !aRepartir(l, depotVente(), S.panier)) return base(d, el);
   const q0 = l.qte > 0 ? l.qte : 0; if (k === 'pMoins' && q0 <= 1) return;
   ajusteRep(l, r3(q0 + (k === 'pPlus' ? 1 : -1)), depotVente(), S.panier); rendre();
 }; });
 const pqRepBase = I.pq;
-I.pq = (v, el) => { pqRepBase(v, el); const l = S.panier.lignes[+el.closest('.pl').dataset.i]; if (l && l.rep && l.qte > 0) { ajusteRep(l, l.qte, depotVente(), S.panier);
+I.pq = (v, el) => { const l0 = S.panier.lignes[+el.closest('.pl').dataset.i]; if (l0 && !l0.libre && !l0.rep) l0.rep = { [depotVente().id]: l0.qte > 0 ? l0.qte : 0 };
+  pqRepBase(v, el); const l = S.panier.lignes[+el.closest('.pl').dataset.i]; if (l && !l.libre && !(l.qte > 0 && aRepartir(l, depotVente(), S.panier))) nettoieRep(l, depotVente()); if (l && !l.libre && l.qte > 0 && aRepartir(l, depotVente(), S.panier)) { ajusteRep(l, l.qte, depotVente(), S.panier);
   const b = $('[data-a=pRep]', el.closest('.pl')); if (b) b.textContent = 'Sort de : ' + (l.rep ? resumeRep(l) : depotVente().nom + ' ' + F(l.qte)) + ' · changer'; } };
 /* validation : la répartition accompagne chaque ligne */
 const pValiderRepBase = A.pValider;

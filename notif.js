@@ -74,6 +74,7 @@ function calculAlertes() {
 }
 /* ---------- nouveautés de chaque mise à jour ---------- */
 const NOUVEAUTES = [
+  { v: '2.12.7', l: ['Caisse plus rapide : un article rangé dans plusieurs dépôts va directement au panier, depuis le dépôt de la caisse. Pour le sortir d’un autre dépôt, touchez « Sort de : … · changer » sur sa ligne. La fenêtre ne s’ouvre d’elle-même que si le dépôt de la caisse n’en a pas assez.'] },
   { v: '2.12.5', l: ['Caisse : un article rangé dans plusieurs dépôts ? En le touchant, une petite fenêtre s’ouvre : choisissez combien sort de chaque dépôt (par exemple 6 du magasin et 4 de la réserve). La facture garde une seule ligne ; les annulations, corrections et retours remettent chaque quantité dans son dépôt.'] },
   { v: '2.12.4', l: ['Caisse : vous avez oublié d’enregistrer une vente ? Choisissez la « Date de la vente » avant de valider : la vente, la facture, le stock et l’encaissement sont comptés au bon jour (réservé au gérant).'] },
   { v: '2.12.3', l: ['« + Achat » sur la fiche d’un article : vous pouvez choisir la date d’arrivage (aujourd’hui par défaut) pour une marchandise reçue un autre jour.'] },
