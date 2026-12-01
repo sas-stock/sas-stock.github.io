@@ -200,3 +200,46 @@ function formAchatRapide(id) {
   }, { ok: 'Enregistrer l’arrivage' });
 }
 A.achatRapide = d => { if (admin()) formAchatRapide(d.id); };
+
+/* ---------- caisse : vente passée — enregistrer aujourd'hui une vente faite un autre jour (gérant seulement) ----------
+   La vente, la facture, le stock et l'encaissement sont datés du jour choisi (à midi) ;
+   l'heure réelle de saisie est gardée dans v.saisieLe et affichée sur la vente. */
+function dateVente(v) {
+  const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(v || ''); if (!m || v === jourISO(Date.now())) return null;
+  const t = new Date(+m[1], +m[2] - 1, +m[3], 12).getTime();
+  if (t > Date.now()) throw new Error('La date de la vente ne peut pas être dans le futur.');
+  return t;
+}
+const caisseVPBase = V.caisse;
+V.caisse = function () {
+  let h = caisseVPBase();
+  const p = S.panier; if (!admin() || p.remplace) return h;
+  const auj = jourISO(Date.now()), d = p.date || auj, passe = d !== auj;
+  const bloc = '<label class="ch"><span>Date de la vente</span><input type="date" data-ch="pDate" value="' + d + '" max="' + auj + '"></label>' +
+    (passe ? '<p class="info" style="display:block;margin:-4px 0 10px">Vente passée : elle sera enregistrée au <b>' + esc(jourLong(new Date(d + 'T12:00').getTime()).toLowerCase()) + '</b>.</p>' : '');
+  h = h.replace('<p class="info" id="cinfo">', bloc + '<p class="info" id="cinfo">');
+  if (passe) { const lib = 'Valider la vente du ' + new Date(d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+    h = h.replace('id="cval">Valider la vente</button>', 'id="cval">' + esc(lib) + '</button>')
+      .replace('data-a="pValider">Valider la vente</button>', 'data-a="pValider">Valider · ' + new Date(d + 'T12:00').toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) + '</button>'); }
+  return h;
+};
+CH.pDate = v => { S.panier.date = v && v !== jourISO(Date.now()) ? v : ''; rendre(); };
+const pValiderVPBase = A.pValider;
+A.pValider = () => {
+  const p = S.panier;
+  if (!p.date || p.remplace || !admin()) return pValiderVPBase();
+  let date; try { date = dateVente(p.date); } catch (e) { return toast(e.message, true); }
+  if (!date) return pValiderVPBase();
+  const avant = C.creerVente;
+  C.creerVente = function (o) { o.date = date; const v = avant.call(this, o); v.saisieLe = Date.now(); return v; };
+  try { pValiderVPBase(); } finally { C.creerVente = avant; }
+};
+/* sur la vente : rappeler qu'elle a été saisie plus tard (pas sur la facture imprimée) */
+const ticketVenteVPBase = ticketVente;
+ticketVente = function (id, nouveau) {
+  ticketVenteVPBase(id, nouveau);
+  const v = C.par(C.db.ventes, id); if (!v || !v.saisieLe) return;
+  const f = $('#modale .facture');
+  if (f) f.insertAdjacentHTML('beforebegin', '<p class="info nonimp" style="display:block;margin-bottom:10px">Vente du ' + esc(jourLong(v.date).toLowerCase()) +
+    ', enregistrée le ' + new Date(v.saisieLe).toLocaleDateString('fr-FR') + ' à ' + new Date(v.saisieLe).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) + '.</p>');
+};

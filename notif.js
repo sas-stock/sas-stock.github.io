@@ -74,6 +74,7 @@ function calculAlertes() {
 }
 /* ---------- nouveautés de chaque mise à jour ---------- */
 const NOUVEAUTES = [
+  { v: '2.12.4', l: ['Caisse : vous avez oublié d’enregistrer une vente ? Choisissez la « Date de la vente » avant de valider : la vente, la facture, le stock et l’encaissement sont comptés au bon jour (réservé au gérant).'] },
   { v: '2.12.3', l: ['« + Achat » sur la fiche d’un article : vous pouvez choisir la date d’arrivage (aujourd’hui par défaut) pour une marchandise reçue un autre jour.'] },
   { v: '2.12.2', l: ['Fiche d’un article : nouveau bouton « + Achat ». Indiquez la quantité reçue : le stock augmente et l’arrivage du jour apparaît dans Stock > Arrivages, sans créer l’article une deuxième fois.'] },
   { v: '2.11.0', l: ['Nouvel écran « Relances » (menu Plus) : vos clients qui doivent de l’argent, du plus ancien au plus récent, avec un bouton qui ouvre WhatsApp avec le message déjà écrit, citant la facture concernée. La date de chaque relance est enregistrée.',
