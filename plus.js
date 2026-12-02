@@ -165,7 +165,7 @@ function pdfFacture(v) {
   let yT = y - 15; txt(sh.nom, xT, yT, 15, 1); lignesBoutique().forEach(l => { yT -= 12; txt(l, xT, yT, 9); });
   y = Math.min(yT - 8, y - hLogo) - 18;
   const infos = [['Date d’émission', dj(v.date)], ['Émis par', (C.user(v.userId) || {}).nom || ''], ['Mode de paiement', (du > 0 ? (v.paye > 0 ? 'Acompte, reste à crédit' : 'Livré et non payé') : 'Comptant') + (v.paye > 0 && v.mode ? ' (' + v.mode + ')' : '')]]
-    .concat(v.numAvant ? [['N° provisoire', v.numAvant]] : [], v.remplace ? [['Remplace la facture', v.remplace]] : [], v.remplaceePar ? [['Remplacée par', v.remplaceePar]] : []);
+    .concat(v.avance > 0 ? [['Payé d’avance', M(v.avance) + ' (commande ' + v.commandeNum + ')']] : [], v.avanceCompte > 0 ? [['Avance du client utilisée', M(v.avanceCompte)]] : [], v.numAvant ? [['N° provisoire', v.numAvant]] : [], v.remplace ? [['Remplace la facture', v.remplace]] : [], v.remplaceePar ? [['Remplacée par', v.remplaceePar]] : []);
   const hI = infos.length * 14 + 8;
   rect(mg, y - hI, 285, hI, '0.93 0.94 0.93');
   infos.forEach((r, i) => { const yy = y - 15 - i * 14; txt(r[0], mg + 108, yy, 9, 0, 'd', '0.32 0.36 0.34'); txt(r[1], mg + 116, yy, 9); });
@@ -185,7 +185,7 @@ function pdfFacture(v) {
   /* bloc des totaux : toujours sur la première page, même si les articles continuent après */
   const blocTotaux = () => {
     y -= 20; const xL = W - mg - 230;
-    if (nonPaye(v)) { const tt = 'LIVRÉ ET NON PAYÉ', lw = largeur(tt, 14, 1) + 24; ops.push('q 0.75 0.09 0.09 RG 1.8 w ' + f2(mg) + ' ' + f2(y - 20) + ' ' + f2(lw) + ' 32 re S Q'); txt(tt, mg + 12, y - 8, 14, 1, 0, '0.75 0.09 0.09'); }
+    if (v.tampon || nonPaye(v)) { const tt = v.tampon ? v.tampon.toUpperCase() : 'LIVRÉ ET NON PAYÉ', lw = largeur(tt, 14, 1) + 24; ops.push('q 0.75 0.09 0.09 RG 1.8 w ' + f2(mg) + ' ' + f2(y - 20) + ' ' + f2(lw) + ' 32 re S Q'); txt(tt, mg + 12, y - 8, 14, 1, 0, '0.75 0.09 0.09'); }
     tots.forEach(t => { txt(t[0], xL, y, 10); txt(t[1], W - mg, y, 10, 0, 'd'); y -= 16; });
     trait(xL - 4, y + 10, W - mg, y + 10, 0.9); y -= 6;
     txt('Total', xL, y, 13, 1); txt(M(v.total), W - mg, y, 13, 1, 'd');

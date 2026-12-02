@@ -1,6 +1,6 @@
 /* SAS STOCK — interface (1/2) : base, entrée, caisse, stock */
 'use strict';
-const PUB = '2116e0b208d4db7cfce3401dc53b81191723cdcb91f21d4fd3973a175b655a2e2ac8d562e0c01024b5a374ecc614a3cb4bffdd064dce394bf091721d60fa62f0', VERSION = '2.12.7', UNITES = ['pièce', 'paire', 'jeu', 'carton', 'paquet', 'sac', 'litre', 'bidon', 'kg', 'mètre', 'rouleau'], REVENDEUR = { nom: 'SAS TECH', tel: '07 48 67 13 34', tel2: '+2250748671334', mail: 'contact@sas-stock.com' };
+const PUB = '2116e0b208d4db7cfce3401dc53b81191723cdcb91f21d4fd3973a175b655a2e2ac8d562e0c01024b5a374ecc614a3cb4bffdd064dce394bf091721d60fa62f0', VERSION = '2.13.0', UNITES = ['pièce', 'paire', 'jeu', 'carton', 'paquet', 'sac', 'litre', 'bidon', 'kg', 'mètre', 'rouleau'], REVENDEUR = { nom: 'SAS TECH', tel: '07 48 67 13 34', tel2: '+2250748671334', mail: 'contact@sas-stock.com' };
 const MAITRE = 'b61a3f9ceba6d66975dac91b63733da83c8f90570d41c820e15b791c21f6ae49';
 const C = CORE;
 let lic = {}, etat = { ok: false, raison: 'aucune' };
@@ -269,7 +269,7 @@ function texteTicket(v) {
   const sh = C.db.meta.shop, c = v.clientId && C.tiers(v.clientId);
   return [sh.nom, lignesBoutique().join('\n'), 'Reçu ' + v.num + ' du ' + dh(v.date), c ? 'Client : ' + c.nom : ''].filter(Boolean).join('\n') + '\n\n' +
     v.lignes.map(l => l.nom + '\n  ' + F(l.qte) + ' x ' + F(l.pu) + ' = ' + M(l.qte * l.pu)).join('\n') + '\n\nTotal : ' + M(v.total) + '\nPayé : ' + M(v.paye) +
-    (v.remise > 0 ? '\nRemise : -' + M(v.remise) : '') + (v.total > v.paye ? '\nReste à payer : ' + M(v.total - v.paye) : '') + (nonPaye(v) ? '\n*LIVRÉ ET NON PAYÉ*' : '') + '\n\n' + (sh.pied || '');
+    (v.remise > 0 ? '\nRemise : -' + M(v.remise) : '') + (v.total > v.paye ? '\nReste à payer : ' + M(v.total - v.paye) : '') + (v.avance > 0 ? '\nDont payé d’avance (commande ' + v.commandeNum + ') : ' + M(v.avance) : '') + (v.avanceCompte > 0 ? '\nDont avance du client : ' + M(v.avanceCompte) : '') + (v.tampon ? '\n*' + v.tampon.toUpperCase() + '*' : nonPaye(v) ? '\n*LIVRÉ ET NON PAYÉ*' : '') + '\n\n' + (sh.pied || '');
 }
 function lignesBoutique() { const sh = C.db.meta.shop, L = []; if (sh.activite) L.push(sh.activite); const ad = [sh.adresse, sh.ville].filter(Boolean).join(', '); if (ad) L.push(ad); const t = [sh.tel, sh.tel2].filter(Boolean).join(' / '); if (t) L.push('Tél. ' + t); if (sh.email) L.push(sh.email); if (sh.rccm) L.push('RCCM : ' + sh.rccm); if (sh.ncc) L.push('NCC : ' + sh.ncc); return L; }
 function enTeteTicket() { return '<h3>' + esc(C.db.meta.shop.nom) + '</h3>' + lignesBoutique().map(x => '<p class="ce">' + esc(x) + '</p>').join(''); }

@@ -6,9 +6,9 @@
   C.vide = function () {
     return { v: 1,
       meta: { shop: { nom: '', tel: '', adresse: '', pied: 'Merci de votre confiance.' },
-              opt: { venteSansStock: false, prixLibre: false, remiseCaisse: false }, seq: { V: 0, A: 0, R: 0, T: 0 }, sauvegarde: 0, cree: Date.now() },
+              opt: { venteSansStock: false, prixLibre: false, remiseCaisse: false }, seq: { V: 0, A: 0, R: 0, T: 0, C: 0 }, sauvegarde: 0, cree: Date.now() },
       users: [], depots: [], familles: [], articles: [], stock: {}, tiers: [],
-      ventes: [], achats: [], reglements: [], depenses: [], mouvements: [], retours: [] };
+      ventes: [], achats: [], reglements: [], depenses: [], mouvements: [], retours: [], commandes: [] };
   };
   C.uid = function () { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); };
 
@@ -24,7 +24,7 @@
     var d = C.db;
     if (!d) return '';
     return d.ventes.length + '.' + d.achats.length + '.' + d.reglements.length + '.' + d.depenses.length + '.' +
-      d.mouvements.length + '.' + d.tiers.length + '.' + d.articles.length + '.' + d.users.length + '.' + d.depots.length + '.' + d.familles.length + '.' + (d.retours || []).length + '.' + C.rev;
+      d.mouvements.length + '.' + d.tiers.length + '.' + d.articles.length + '.' + d.users.length + '.' + d.depots.length + '.' + d.familles.length + '.' + (d.retours || []).length + '.' + (d.commandes || []).length + '.' + C.rev;
   }
   function frais() { // vide les index si la base a changé sans passer par C.touche (synchro, restauration)
     var g = signature();
@@ -36,7 +36,8 @@
     if (_soldes) return _soldes;
     var s = {}, d = C.db;
     d.tiers.forEach(function (t) { var x = 0; (t.dettes || []).forEach(function (y) { x += y.montant; }); s[t.id] = x; });
-    d.ventes.forEach(function (v) { if (!v.annule && v.clientId && s[v.clientId] != null) s[v.clientId] += v.total - v.paye; });
+    d.ventes.forEach(function (v) { if (!v.annule && v.clientId && s[v.clientId] != null) s[v.clientId] += v.total - v.paye + (v.avanceCompte || 0); });
+    C.listeCommandes().forEach(function (k) { if (k.avance > 0 && s[k.clientId] != null) s[k.clientId] -= k.avance; }); // reste d'une commande gardé en avance
     d.achats.forEach(function (a) { if (!a.annule && a.fournisseurId && s[a.fournisseurId] != null) s[a.fournisseurId] += a.total - a.paye; });
     C.listeRetours().forEach(function (r) { if (!r.annule && r.mode === 'avoir' && r.clientId && s[r.clientId] != null) s[r.clientId] -= r.total; });
     d.reglements.forEach(function (r) { if (s[r.tiersId] != null) s[r.tiersId] -= r.montant; });
@@ -50,7 +51,8 @@
   function calculVieux() {
     var parCli = {}, regle = {}, out = {};
     function ajoute(id, date, du, num) { if (du > 0) (parCli[id] || (parCli[id] = [])).push({ date: date, du: du, num: num || null }); }
-    C.db.ventes.forEach(function (v) { if (!v.annule && v.clientId) ajoute(v.clientId, v.date, v.total - v.paye, v.num); });
+    C.db.ventes.forEach(function (v) { if (!v.annule && v.clientId) { ajoute(v.clientId, v.date, v.total - v.paye, v.num); if (v.avanceCompte > 0) regle[v.clientId] = (regle[v.clientId] || 0) - v.avanceCompte; } });
+    C.listeCommandes().forEach(function (k) { if (k.avance > 0) regle[k.clientId] = (regle[k.clientId] || 0) + k.avance; });
     C.db.tiers.forEach(function (t) { (t.dettes || []).forEach(function (d) { ajoute(t.id, d.date, d.montant, null); }); });
     C.db.reglements.forEach(function (r) { regle[r.tiersId] = (regle[r.tiersId] || 0) + r.montant; });
     C.listeRetours().forEach(function (r) { if (!r.annule && r.mode === 'avoir' && r.clientId) regle[r.clientId] = (regle[r.clientId] || 0) + r.total; });
@@ -86,6 +88,13 @@
   C.famille = function (id) { return index('familles')[id] || null; };
   C.numero = function (p) { var n = (C.db.meta.seq[p] || 0) + 1; C.db.meta.seq[p] = n; return p + '-' + String(n).padStart(5, '0'); };
   C.listeRetours = function () { return C.db.retours || (C.db.retours = []); }; // anciennes boutiques : la liste n'existe pas encore
+  C.listeCommandes = function () { // « payé non livré » (2.13.0) : anciennes boutiques sans la liste
+    if (!C.db.commandes) C.db.commandes = [];
+    if (C.db.meta && C.db.meta.seq && C.db.meta.seq.C == null) C.db.meta.seq.C = 0;
+    return C.db.commandes;
+  };
+  C.dispoCommande = function (k) { var r = 0; (k.rendus || []).forEach(function (x) { r += x.montant; }); return Math.max(0, k.paye - r); }; // argent du client encore sur la commande
+  C.avanceClient = function (cid) { var s = C.solde(cid); return s < 0 ? -s : 0; };
 
   /* ---------- stock ---------- */
   C.qte = function (aid, did) { return (C.db.stock[aid] || {})[did] || 0; };
@@ -166,17 +175,32 @@
     }
     var brut = total, rem = C.calcRemise(brut, o.remise);
     total = brut - rem;
-    var recu = o.recu == null ? total : o.recu;
+    var cmd = null, av = 0, avC = 0; // déjà payé : par la commande retirée, ou par l'avance du client
+    if (o.commandeId) {
+      cmd = par(C.listeCommandes(), o.commandeId);
+      if (!cmd || cmd.statut !== 'attente') throw err('Cette commande n’est plus en attente de retrait.');
+      if ((o.clientId || '') !== cmd.clientId) throw err('Le retrait doit se faire au nom du client de la commande.');
+      av = Math.min(C.dispoCommande(cmd), total);
+    } else if (o.avanceCompte && o.clientId) avC = Math.min(C.avanceClient(o.clientId), total);
+    var dejaPaye = av + avC;
+    var recu = o.recu == null ? total - dejaPaye : o.recu;
     if (!(recu >= 0)) throw err('Montant reçu invalide.');
-    var paye = Math.min(recu, total);
+    var paye = Math.min(dejaPaye + recu, total);
     if (paye < total && !o.clientId) throw err('Vente à crédit : choisissez un client pour suivre son impayé.');
     var v = { id: C.uid(), num: C.numero('V'), date: o.date || Date.now(), userId: o.userId, clientId: o.clientId || '', depotId: o.depotId,
-              lignes: lignes, total: total, paye: paye, recu: recu, monnaie: Math.max(0, recu - total), annule: false };
+              lignes: lignes, total: total, paye: paye, recu: recu, monnaie: Math.max(0, recu - (total - dejaPaye)), annule: false };
+    if (cmd) { v.avance = av; v.commandeId = cmd.id; v.commandeNum = cmd.num; }
+    if (avC > 0) v.avanceCompte = avC;
     if (rem > 0) { v.brut = brut; v.remise = rem; if (o.remise && o.remise.t === 'p') v.remiseP = o.remise.v; }
     if (o.remplace) v.remplace = o.remplace;
     if (paye > 0) v.mode = o.mode || 'Espèces';
     lignes.forEach(function (l) { if (!l.libre) C.sorties(l, o.depotId).forEach(function (x) { mouv(l.articleId, x[0], -x[1], 'vente', v.num, o.userId, v.date); }); });
     C.db.ventes.push(v);
+    if (cmd) { // la commande est retirée : le reste éventuel est gardé en avance (par défaut) ou rendu
+      var reste = Math.round(C.dispoCommande(cmd) - av);
+      cmd.statut = 'livree'; cmd.venteId = v.id; cmd.venteNum = v.num; cmd.livreLe = v.date; cmd.livrePar = o.userId;
+      if (reste > 0) { if (o.reste === 'rendre') (cmd.rendus || (cmd.rendus = [])).push({ date: Date.now(), montant: reste, userId: o.userId, venteId: v.id }); else cmd.avance = reste; }
+    }
     return v;
   };
   C.annulerVente = function (id, userId) {
@@ -185,6 +209,11 @@
     if (!v || v.annule) throw err('Vente déjà annulée.');
     v.annule = true; v.annulePar = userId; v.annuleLe = Date.now();
     v.lignes.forEach(function (l) { if (!l.libre) C.sorties(l, v.depotId).forEach(function (x) { mouv(l.articleId, x[0], x[1], 'annulation', v.num, userId); }); });
+    var k = v.commandeId && par(C.listeCommandes(), v.commandeId);
+    if (k && k.venteId === v.id) { // la marchandise est de nouveau « payée non livrée »
+      k.statut = 'attente'; delete k.venteId; delete k.venteNum; delete k.livreLe; delete k.livrePar; delete k.avance;
+      if (k.rendus) k.rendus.forEach(function (x) { if (x.venteId === v.id) x.venteAnnulee = true; });
+    }
   };
 
   /* ---------- retours et remboursements ---------- */
@@ -248,13 +277,66 @@
   C.remplacerVente = function (id, o) { // corriger une facture : annule l'ancienne et crée la nouvelle, ou ne change rien en cas d'erreur
     var v = par(C.db.ventes, id);
     if (!v || v.annule) throw err('Cette vente est déjà annulée.');
-    var nMouv = C.db.mouvements.length, seq = C.db.meta.seq.V;
+    var nMouv = C.db.mouvements.length, seq = C.db.meta.seq.V, kAvant = v.commandeId && par(C.listeCommandes(), v.commandeId), kCopie = kAvant && JSON.stringify(kAvant);
     C.annulerVente(id, o.userId);
     try { o.remplace = v.num; var n = C.creerVente(o); v.remplaceePar = n.num; return n; }
     catch (e) {
       C.db.mouvements.splice(nMouv).forEach(function (m) { C.db.stock[m.articleId][m.depotId] -= m.qte; });
-      v.annule = false; delete v.annulePar; delete v.annuleLe; C.db.meta.seq.V = seq; throw e;
+      v.annule = false; delete v.annulePar; delete v.annuleLe; C.db.meta.seq.V = seq;
+      if (kAvant) { var kk = JSON.parse(kCopie); Object.keys(kAvant).forEach(function (x) { delete kAvant[x]; }); Object.assign(kAvant, kk); }
+      throw e;
     }
+  };
+
+  /* ---------- payé non livré (2.13.0) ----------
+     Le client paie aujourd'hui et récupère plus tard : l'argent entre en caisse, le stock ne bouge pas.
+     Le jour du retrait, une vraie vente est créée (C.creerVente avec commandeId) : c'est elle qui sort le stock. */
+  C.creerCommande = function (o) {
+    C.touche();
+    if (!o.lignes || !o.lignes.length) throw err('Ajoutez au moins un article.');
+    if (!o.clientId || !C.tiers(o.clientId)) throw err('Payé non livré : choisissez le client à qui appartient la marchandise.');
+    var total = 0, lignes = [];
+    o.lignes.forEach(function (l) {
+      if (l.libre) {
+        var nm = String(l.nom || '').trim();
+        if (!nm) throw err('Indiquez le nom de l’article hors stock.');
+        if (!(l.qte > 0)) throw err('Quantité invalide pour ' + nm + '.');
+        if (!(l.pu >= 0)) throw err('Indiquez le prix unitaire de ' + nm + '.');
+        total += l.qte * l.pu; lignes.push({ articleId: '', libre: true, nom: nm, qte: l.qte, pu: l.pu, pa: 0 }); return;
+      }
+      var a = C.article(l.articleId);
+      if (!a) throw err('Article introuvable.');
+      if (!(l.qte > 0)) throw err('Quantité invalide pour ' + a.nom + '.');
+      if (!(l.pu >= 0)) throw err('Prix invalide pour ' + a.nom + '.');
+      total += l.qte * l.pu; lignes.push({ articleId: a.id, nom: a.nom, qte: l.qte, pu: l.pu, pa: a.pa || 0 });
+    });
+    var brut = total, rem = C.calcRemise(brut, o.remise); total = brut - rem;
+    var recu = o.recu == null ? total : o.recu;
+    if (!(recu > 0)) throw err('Payé non livré : indiquez le montant que le client a payé.');
+    var paye = Math.min(recu, total);
+    C.listeCommandes();
+    var k = { id: C.uid(), num: C.numero('C'), date: o.date || Date.now(), userId: o.userId, clientId: o.clientId, lignes: lignes,
+              total: total, paye: paye, recu: recu, monnaie: Math.max(0, recu - total), mode: o.mode || 'Espèces', statut: 'attente' };
+    if (rem > 0) { k.brut = brut; k.remise = rem; if (o.remise && o.remise.t === 'p') k.remiseP = o.remise.v; }
+    C.db.commandes.push(k);
+    return k;
+  };
+  C.annulerCommande = function (id, userId, choix) { // le client ne veut plus la marchandise : son argent est gardé en avance ou rendu
+    C.touche();
+    var k = par(C.listeCommandes(), id);
+    if (!k || k.statut !== 'attente') throw err('Cette commande n’est plus en attente.');
+    var d = C.dispoCommande(k);
+    k.statut = 'annulee'; k.annuleLe = Date.now(); k.annulePar = userId;
+    if (d > 0) { if (choix === 'rendre') (k.rendus || (k.rendus = [])).push({ date: k.annuleLe, montant: d, userId: userId }); else k.avance = d; }
+    return k;
+  };
+  C.reserves = function (sauf) { // quantités payées non livrées, par article (pour avertir à la caisse)
+    var r = {};
+    C.listeCommandes().forEach(function (k) {
+      if (k.statut !== 'attente' || k.id === sauf) return;
+      k.lignes.forEach(function (l) { if (!l.libre) (r[l.articleId] || (r[l.articleId] = [])).push({ k: k, qte: l.qte }); });
+    });
+    return r;
   };
 
   /* ---------- achats (bons de livraison) ---------- */
@@ -350,10 +432,11 @@
     function caisse(uid) { return cai[uid] || (cai[uid] = { id: uid, nom: (C.user(uid) || {}).nom || '—', nb: 0, ca: 0, enc: 0, dep: 0 }); }
     db.ventes.forEach(function (v) {
       if (v.annule || !dans(v)) return;
-      R.nbVentes++; R.ca += v.total; R.encVentes += v.paye; R.credit += v.total - v.paye; if (v.paye > 0) mode(v.mode, v.paye);
+      var enc = v.paye - (v.avance || 0) - (v.avanceCompte || 0); // l'argent déjà reçu (commande, avance) est compté le jour où il est entré
+      R.nbVentes++; R.ca += v.total; R.encVentes += enc; R.credit += v.total - v.paye; if (enc > 0) mode(v.mode, enc);
       if (v.remise > 0) R.remises += v.remise;
       var kr = v.remise > 0 && v.brut > 0 ? v.total / v.brut : 1; // la remise se répartit sur les lignes
-      var k = caisse(v.userId); k.nb++; k.ca += v.total; k.enc += v.paye;
+      var k = caisse(v.userId); k.nb++; k.ca += v.total; k.enc += enc;
       var cn = v.clientId ? (C.tiers(v.clientId) || {}).nom || '—' : 'Clients de passage', cid = v.clientId || '_';
       var c = cli[cid] || (cli[cid] = { id: cid, nom: cn, nb: 0, ca: 0 }); c.nb++; c.ca += v.total;
       v.lignes.forEach(function (l) {
@@ -384,13 +467,18 @@
       if (r.type === 'client') { R.reglClients += r.montant; caisse(r.userId).enc += r.montant; mode(r.mode, r.montant); } else R.reglFourn += r.montant;
     });
     db.depenses.forEach(function (d) { if (dans(d)) { R.depenses += d.montant; caisse(d.userId).dep += d.montant; } });
+    R.encCommandes = 0; R.nbCommandes = 0;
+    C.listeCommandes().forEach(function (k) { // payé non livré : l'argent entre le jour du paiement, ce qui est rendu sort le jour où il est rendu
+      if (dans(k)) { R.encCommandes += k.paye; R.nbCommandes++; caisse(k.userId).enc += k.paye; if (k.paye > 0) mode(k.mode, k.paye); }
+      (k.rendus || []).forEach(function (x) { if (x.date >= de && x.date <= a && (!userId || x.userId === userId)) { R.rembourses += x.montant; var kc = caisse(x.userId); kc.rem = (kc.rem || 0) + x.montant; } });
+    });
     db.achats.forEach(function (x) {
       if (x.annule || !dans(x)) return;
       R.nbAchats++; R.achats += x.total; R.payeAchats += x.paye;
       var f = four[x.fournisseurId] || (four[x.fournisseurId] = { id: x.fournisseurId, nom: (C.tiers(x.fournisseurId) || {}).nom || '—', nb: 0, total: 0 });
       f.nb++; f.total += x.total;
     });
-    R.entrees = R.encVentes + R.reglClients;
+    R.entrees = R.encVentes + R.reglClients + R.encCommandes;
     R.sorties = R.depenses + R.payeAchats + R.reglFourn + R.rembourses;
     R.soldeCaisse = R.entrees - R.sorties;
     R.caNet = R.ca - R.retours;
