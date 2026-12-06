@@ -1,6 +1,6 @@
 /* SAS STOCK — interface (1/2) : base, entrée, caisse, stock */
 'use strict';
-const PUB = '2116e0b208d4db7cfce3401dc53b81191723cdcb91f21d4fd3973a175b655a2e2ac8d562e0c01024b5a374ecc614a3cb4bffdd064dce394bf091721d60fa62f0', VERSION = '2.13.0', UNITES = ['pièce', 'paire', 'jeu', 'carton', 'paquet', 'sac', 'litre', 'bidon', 'kg', 'mètre', 'rouleau'], REVENDEUR = { nom: 'SAS TECH', tel: '07 48 67 13 34', tel2: '+2250748671334', mail: 'contact@sas-stock.com' };
+const PUB = '2116e0b208d4db7cfce3401dc53b81191723cdcb91f21d4fd3973a175b655a2e2ac8d562e0c01024b5a374ecc614a3cb4bffdd064dce394bf091721d60fa62f0', VERSION = '2.13.1', UNITES = ['pièce', 'paire', 'jeu', 'carton', 'paquet', 'sac', 'litre', 'bidon', 'kg', 'mètre', 'rouleau'], REVENDEUR = { nom: 'SAS TECH', tel: '07 48 67 13 34', tel2: '+2250748671334', mail: 'contact@sas-stock.com' };
 const MAITRE = 'b61a3f9ceba6d66975dac91b63733da83c8f90570d41c820e15b791c21f6ae49';
 const C = CORE;
 let lic = {}, etat = { ok: false, raison: 'aucune' };
@@ -43,20 +43,30 @@ const Store = {
     } catch (e) { this.idb = null; }
   },
   async get(k) {
+    let v;
     if (this.idb) try {
-      const v = await new Promise((ok, ko) => { const q = this.idb.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ko(q.error); });
-      if (v !== undefined) return v;
+      v = await new Promise((ok, ko) => { const q = this.idb.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ko(q.error); });
     } catch (e) {}
-    try { const t = localStorage.getItem('sas_' + k); if (t) return JSON.parse(t); } catch (e) {}
+    let l; try { const t = localStorage.getItem('sas_' + k); if (t) l = JSON.parse(t); } catch (e) {}
+    /* si une écriture dans la base du téléphone a échoué, la copie de secours est plus récente : on prend la plus récente */
+    if (v !== undefined && l !== undefined) return ((l && l.meta && l.meta.sauveLe) || 0) > ((v && v.meta && v.meta.sauveLe) || 0) ? l : v;
+    if (v !== undefined) return v;
+    if (l !== undefined) return l;
     return this.mem[k];
   },
   async set(k, v) {
     this.mem[k] = v;
     if (this.idb) try {
-      await new Promise((ok, ko) => { const tx = this.idb.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = ok; tx.onerror = () => ko(tx.error); });
-      return;
-    } catch (e) {}
-    try { localStorage.setItem('sas_' + k, JSON.stringify(v)); } catch (e) {}
+      await new Promise((ok, ko) => { const tx = this.idb.transaction('kv', 'readwrite', { durability: 'strict' }); /* écrit vraiment sur le disque : une coupure de courant juste après une vente ne la perd pas */ tx.objectStore('kv').put(v, k); tx.oncomplete = ok; tx.onerror = () => ko(tx.error); tx.onabort = () => ko(tx.error); });
+      try { if (localStorage.getItem('sas_' + k) != null) localStorage.removeItem('sas_' + k); } catch (e) {}
+      Store.plein = false;
+      return true;
+    } catch (e) { console.warn('stockage', e); }
+    try { localStorage.setItem('sas_' + k, JSON.stringify(v)); Store.plein = false; return true; } catch (e) {}
+    /* rien n'a pu être écrit : mémoire du téléphone pleine. On prévient, une fois par minute au plus. */
+    Store.plein = true;
+    if (!Store._alerte || Date.now() - Store._alerte > 6e4) { Store._alerte = Date.now(); try { toast('Mémoire du téléphone pleine : libérez de la place (photos, vidéos WhatsApp) pour que vos ventes restent enregistrées.', true); } catch (e) {} }
+    return false;
   }
 };
 let tSauve = null;

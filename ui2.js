@@ -306,7 +306,7 @@ const CH = {
   fichier: (v, el) => { const fi = el.files && el.files[0]; if (!fi) return;
     fi.text().then(t => { let d; try { d = JSON.parse(t); } catch (e) { d = null; }
       if (!d || !d.db || !Array.isArray(d.db.articles) || !Array.isArray(d.db.users) || !d.db.meta) return toast('Ce fichier n’est pas une copie SAS STOCK.', true);
-      confirmer('Restaurer la copie', 'Les données actuelles seront remplacées par la copie du ' + dj(d.date || Date.now()) + ' (' + d.db.articles.length + ' articles, ' + d.db.ventes.length + ' ventes). Le changement s’appliquera aussi à vos autres appareils.', 'Restaurer', () => { C.db = d.db; sauver(true); S.user = null; S.pinU = null; S.panier = panierVide(); S.ach = null; rendre(); toast('Copie restaurée'); }, true);
+      confirmer('Restaurer la copie', 'Les données actuelles seront remplacées par la copie du ' + dj(d.date || Date.now()) + ' (' + d.db.articles.length + ' articles, ' + d.db.ventes.length + ' ventes). Le changement s’appliquera aussi à vos autres appareils.', 'Restaurer', () => { C.db = d.db; forcerSuppr = true; sauver(true); S.user = null; S.pinU = null; S.panier = panierVide(); S.ach = null; rendre(); toast('Copie restaurée'); }, true);
     }); }
 };
 const FORMS = {
