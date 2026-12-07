@@ -41,12 +41,12 @@ function ticketCommande(id, nouveau) {
   if (attente(k)) {
     const j = jours(k.date);
     info = 'Payé le ' + dj(k.date) + ' par ' + nomCli(k.clientId) + '. Marchandise à remettre' + (j ? ' (attend depuis ' + j + ' jour' + (j > 1 ? 's' : '') + ')' : '') + '. Le stock ne bouge que le jour du retrait.';
-    boutons = '<button class="btn p large nonimp" style="margin-top:8px" data-a="cmdRetirer" data-id="' + k.id + '">' + ic('caisse') + 'Le client récupère sa marchandise</button>' +
-      (admin() ? '<button class="btn d large nonimp" style="margin-top:8px" data-a="cmdAnnuler" data-id="' + k.id + '">Annuler cette commande</button>' : '');
+    boutons = '<button class="btn p large nonimp" style="margin-top:8px" data-a="cmdRetirer" data-id="' + esc(k.id) + '">' + ic('caisse') + 'Le client récupère sa marchandise</button>' +
+      (admin() ? '<button class="btn d large nonimp" style="margin-top:8px" data-a="cmdAnnuler" data-id="' + esc(k.id) + '">Annuler cette commande</button>' : '');
   } else if (k.statut === 'livree') {
     info = 'Retiré le ' + dh(k.livreLe) + (k.livrePar ? ' (remis par ' + ((C.user(k.livrePar) || {}).nom || '') + ')' : '') + ' : facture ' + k.venteNum + '.' +
       (k.avance > 0 ? ' Reste gardé en avance : ' + M(k.avance) + '.' : '') + (rendu > 0 ? ' Rendu au client : ' + M(rendu) + '.' : '');
-    boutons = '<button class="btn large nonimp" style="margin-top:8px" data-a="detailVente" data-id="' + k.venteId + '">Voir la facture du retrait</button>';
+    boutons = '<button class="btn large nonimp" style="margin-top:8px" data-a="detailVente" data-id="' + esc(k.venteId) + '">Voir la facture du retrait</button>';
   } else {
     info = 'Commande annulée le ' + dj(k.annuleLe) + '.' + (k.avance > 0 ? ' Argent gardé en avance : ' + M(k.avance) + '.' : '') + (rendu > 0 ? ' Argent rendu : ' + M(rendu) + '.' : '');
   }
@@ -76,7 +76,7 @@ V.commandes = function () {
   return h + '<div class="liste">' + L.map(k => {
     const j = jours(k.date), nb = k.lignes.reduce((s, l) => s + l.qte, 0);
     const sous = attente(k) ? 'Payé le ' + dj(k.date) + (j ? ' · attend depuis ' + j + ' j' : ' · aujourd’hui') : k.statut === 'livree' ? 'Retiré le ' + dj(k.livreLe) + ' · ' + k.venteNum : 'Annulée le ' + dj(k.annuleLe);
-    return '<button class="ligne" data-a="cmdVoir" data-id="' + k.id + '"><div class="f"><b>' + esc(k.num + ' · ' + nomCli(k.clientId)) + '</b><span>' + esc(F(nb) + ' article' + (nb > 1 ? 's' : '') + ' · ' + sous) + '</span></div>' +
+    return '<button class="ligne" data-a="cmdVoir" data-id="' + esc(k.id) + '"><div class="f"><b>' + esc(k.num + ' · ' + nomCli(k.clientId)) + '</b><span>' + esc(F(nb) + ' article' + (nb > 1 ? 's' : '') + ' · ' + sous) + '</span></div>' +
       '<div class="d"><b class="n">' + M(k.total) + '</b><span>' + (k.paye < k.total ? 'payé ' + M(k.paye) : 'payé') + '</span></div></button>'; }).join('') + '</div>';
 };
 const V_plusCmd = V.plus;
@@ -137,7 +137,8 @@ majCaisse = function () {
   pr.placeholder = F(du) + ' (tout est payé)';
   const b = $('#btot'); if (b) b.textContent = M(du);
   const ct = $('#ctot'); if (ct) ct.textContent = M(du);
-  if (p.commande && tot < D) { i.className = 'info mo'; i.textContent = 'Déjà payé ' + M(D) + ' : il reste ' + M(D - tot) + ' au client (gardé en avance ou rendu, au choix à la validation).'; }
+  if (r != null && !(r >= 0)) { i.className = 'info cr'; i.textContent = 'Montant invalide'; }
+  else if (p.commande && tot < D) { i.className = 'info mo'; i.textContent = 'Déjà payé ' + M(D) + ' : il reste ' + M(D - tot) + ' au client (gardé en avance ou rendu, au choix à la validation).'; }
   else if (r != null && r < du) { i.className = 'info cr'; i.textContent = quoi + ' : ' + M(Math.min(D, tot)) + '. Reste à payer (crédit) : ' + M(du - r); }
   else if (r != null && r > du) { i.className = 'info mo'; i.textContent = quoi + ' : ' + M(Math.min(D, tot)) + '. Monnaie à rendre : ' + M(r - du); }
   else { i.className = 'info'; i.textContent = quoi + ' : ' + M(Math.min(D, tot)) + (du ? '. À payer maintenant : ' + M(du) : '. Rien à payer maintenant.'); }
@@ -182,8 +183,8 @@ A.cmdAnnuler = d => {
   const k = cmd(d.id); if (!k || !attente(k) || !admin()) return;
   const x = M(C.dispoCommande(k));
   ouvrir('Annuler ' + k.num, '<p style="margin-bottom:12px">' + esc(nomCli(k.clientId)) + ' a payé ' + x + ' et ne prendra pas la marchandise. Que faire de son argent ?</p>' +
-    '<button class="btn p large" data-a="cmdAnnulerOk" data-id="' + k.id + '" data-c="avance">Garder ' + x + ' en avance</button>' +
-    '<button class="btn d large" style="margin-top:8px" data-a="cmdAnnulerOk" data-id="' + k.id + '" data-c="rendre">Rendre ' + x + ' au client</button>');
+    '<button class="btn p large" data-a="cmdAnnulerOk" data-id="' + esc(k.id) + '" data-c="avance">Garder ' + x + ' en avance</button>' +
+    '<button class="btn d large" style="margin-top:8px" data-a="cmdAnnulerOk" data-id="' + esc(k.id) + '" data-c="rendre">Rendre ' + x + ' au client</button>');
 };
 A.cmdAnnulerOk = d => { if (agir(() => C.annulerCommande(d.id, S.user.id, d.c))) { fermer(); rendre(); toast(d.c === 'rendre' ? 'Commande annulée, argent rendu' : 'Commande annulée, argent gardé en avance'); } };
 
@@ -195,7 +196,7 @@ ficheTiers = function (id) {
   const av = C.avanceClient(id), L = cmds().filter(k => k.clientId === id && attente(k));
   if (!av && !L.length) return;
   const h = (av ? '<p class="info mo" style="display:block;margin-bottom:12px">Avance de ce client : <b>' + M(av) + '</b>. Elle est déduite de sa prochaine vente.</p>' : '') +
-    (L.length ? '<div class="bloc" style="margin-bottom:12px"><h2>Payé non livré</h2><div class="liste">' + L.map(k => '<button class="ligne" data-a="cmdVoir" data-id="' + k.id + '"><div class="f"><b>' + esc(k.num) + '</b><span>Payé le ' + dj(k.date) + '</span></div><div class="d"><b class="n">' + M(k.paye) + '</b></div></button>').join('') + '</div></div>' : '');
+    (L.length ? '<div class="bloc" style="margin-bottom:12px"><h2>Payé non livré</h2><div class="liste">' + L.map(k => '<button class="ligne" data-a="cmdVoir" data-id="' + esc(k.id) + '"><div class="f"><b>' + esc(k.num) + '</b><span>Payé le ' + dj(k.date) + '</span></div><div class="d"><b class="n">' + M(k.paye) + '</b></div></button>').join('') + '</div></div>' : '');
   const c = $('#modale .chiffre.fort'); if (c) c.insertAdjacentHTML('afterend', h);
 };
 }

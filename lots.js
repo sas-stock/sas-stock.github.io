@@ -9,6 +9,7 @@ function tousLesLots() {
   const D = C.db, cle = D.mouvements.length + '|' + D.achats.length + '|' + D.ventes.length + '|' + (D.mouvements.length ? D.mouvements[D.mouvements.length - 1].id : '') + '|' + D.achats.filter(a => a.annule).length + '|' + D.ventes.filter(v => v.annule).length;
   if (cacheLots && cacheLots.cle === cle) return cacheLots.parArticle;
   const P = {}, art = id => P[id] || (P[id] = { lots: [], conso: 0, choisi: {} });
+  const numsRetour = {}; C.listeRetours().forEach(r => { numsRetour[r.num] = 1; });
   D.achats.forEach(ac => {
     if (ac.annule) return;
     const vus = {};
@@ -23,6 +24,8 @@ function tousLesLots() {
     if (m.type === 'ajustement' && m.qte > 0) x.lots.push({ cle: m.id, type: 'ajout', date: m.date, ref: m.ref || 'Ajout de stock', qte: m.qte, pa: (C.article(m.articleId) || {}).pa || 0, sortis: 0 });
     else if (m.type === 'vente' || (m.type === 'ajustement' && m.qte < 0)) x.conso -= m.qte;
     else if (m.type === 'annulation' && m.qte > 0) x.conso -= m.qte; // vente annulée : les articles reviennent
+    else if (m.type === 'retour') x.conso -= m.qte; // retour de marchandise : les articles reviennent
+    else if (m.type === 'annulation' && m.qte < 0 && numsRetour[m.ref]) x.conso -= m.qte; // retour annulé : ils repartent
   });
   D.ventes.forEach(v => { if (v.annule) return; v.lignes.forEach(l => { if (l.lot && l.articleId) { const x = art(l.articleId); x.choisi[l.lot] = (x.choisi[l.lot] || 0) + l.qte; } }); });
   Object.keys(P).forEach(id => {
@@ -82,8 +85,8 @@ A.ficheArrivage = d => {
     '<div class="grille" style="margin-bottom:12px"><div class="chiffre"><span>Reçus</span><b class="n">' + F(t.q) + '</b></div><div class="chiffre"><span>Encore en stock</span><b class="n">' + F(t.r) + '</b></div>' +
     (adm ? '<div class="chiffre"><span>Valeur restante (achat)</span><b class="n">' + M(Math.round(t.v)) + '</b></div>' : '') + '</div>' +
     '<div class="liste">' + g.lignes.slice().sort((a, b) => b.reste - a.reste).map(l => { const a = C.article(l.articleId) || { nom: '?' };
-      return '<button class="ligne" data-a="ficheArticle" data-id="' + l.articleId + '"><div class="f"><b>' + esc(a.nom) + '</b><span>Reçus ' + F(l.qte) + ' · sortis ' + F(l.sortis) + (adm ? ' · acheté ' + M(l.pa) : '') + '</span></div><div class="d"><b class="n' + (l.reste > 0 ? '' : ' doux') + '">' + F(l.reste) + '</b><span>restant' + (Math.abs(l.reste) > 1 ? 's' : '') + '</span></div></button>'; }).join('') + '</div>' +
-    (g.type === 'achat' && adm ? '<button class="btn f large" style="margin-top:12px" data-a="detailAchat" data-id="' + g.cle + '">Voir le bon d’achat</button>' : '') +
+      return '<button class="ligne" data-a="ficheArticle" data-id="' + esc(l.articleId) + '"><div class="f"><b>' + esc(a.nom) + '</b><span>Reçus ' + F(l.qte) + ' · sortis ' + F(l.sortis) + (adm ? ' · acheté ' + M(l.pa) : '') + '</span></div><div class="d"><b class="n' + (l.reste > 0 ? '' : ' doux') + '">' + F(l.reste) + '</b><span>restant' + (Math.abs(l.reste) > 1 ? 's' : '') + '</span></div></button>'; }).join('') + '</div>' +
+    (g.type === 'achat' && adm ? '<button class="btn f large" style="margin-top:12px" data-a="detailAchat" data-id="' + esc(g.cle) + '">Voir le bon d’achat</button>' : '') +
     '<p class="petit doux" style="margin-top:12px">Les ventes puisent d’abord dans l’arrivage le plus ancien, sauf si un autre arrivage est choisi à la caisse.</p>');
 };
 
@@ -152,7 +155,7 @@ ficheArticle = function (id) {
   ficheArticleAchatBase(id);
   if (!admin()) return;
   const h = $('#modale [data-a="histoArticle"]'), rang = h && h.parentNode;
-  if (rang) rang.insertAdjacentHTML('beforebegin', '<button class="btn p large" style="margin-top:14px" data-a="achatRapide" data-id="' + id + '">' + ic('ajout') + 'Achat</button>');
+  if (rang) rang.insertAdjacentHTML('beforebegin', '<button class="btn p large" style="margin-top:14px" data-a="achatRapide" data-id="' + esc(id) + '">' + ic('ajout') + 'Achat</button>');
 };
 function dernierFournisseur(id) {
   for (let i = C.db.achats.length - 1; i >= 0; i--) { const ac = C.db.achats[i]; if (!ac.annule && ac.lignes.some(l => l.articleId === id) && C.tiers(ac.fournisseurId)) return ac.fournisseurId; }

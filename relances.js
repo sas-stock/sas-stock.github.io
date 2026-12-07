@@ -60,10 +60,10 @@ V.relances = function () {
         (l.rel ? '<span class="etiq">Relancé ' + depuis(l.rel) + '</span>' : '') + '</div>' +
       '<div class="d"><b class="n rouge">' + M(l.du) + '</b></div>' +
       '<div class="rb">' + (num
-        ? '<a class="btn mini p" target="_blank" rel="noopener" data-a="relanceFaite" data-id="' + l.t.id + '" href="https://wa.me/' + num + '?text=' + encodeURIComponent(message(l)) + '">' + ic('envoi') + 'Relancer</a>'
-        : '<button class="btn mini" data-a="formTiers" data-id="' + l.t.id + '">Ajouter le numéro</button>') +
-        '<button class="btn mini" data-a="formReglement" data-id="' + l.t.id + '">Encaisser</button>' +
-        '<button class="btn mini" data-a="ficheTiers" data-id="' + l.t.id + '">Fiche</button></div></div>';
+        ? '<a class="btn mini p" target="_blank" rel="noopener" data-a="relanceFaite" data-id="' + esc(l.t.id) + '" href="https://wa.me/' + num + '?text=' + encodeURIComponent(message(l)) + '">' + ic('envoi') + 'Relancer</a>'
+        : '<button class="btn mini" data-a="formTiers" data-id="' + esc(l.t.id) + '">Ajouter le numéro</button>') +
+        '<button class="btn mini" data-a="formReglement" data-id="' + esc(l.t.id) + '">Encaisser</button>' +
+        '<button class="btn mini" data-a="ficheTiers" data-id="' + esc(l.t.id) + '">Fiche</button></div></div>';
   }).join('') + '</div>' +
     '<p class="petit doux" style="margin-top:12px">« Relancer » ouvre WhatsApp avec le message déjà écrit : vous pouvez le modifier avant d’envoyer. La date de relance est enregistrée dès que vous touchez le bouton.</p>';
 };

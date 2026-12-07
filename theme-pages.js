@@ -12,7 +12,7 @@ ligneArticle = function (a, did) {
   if (!TH()) return ligneArticleCl(a, did);
   const q = did ? C.qte(a.id, did) : C.qteTot(a.id), f = C.famille(a.familleId), fam = f ? f.nom : 'Sans famille';
   const s = a.seuil || 0, niv = q <= 0 ? 'ko' : q <= s ? 'al' : 'ok', pc = s > 0 ? Math.max(4, Math.min(100, q / (s * 4) * 100)) : (q > 0 ? 100 : 0);
-  return '<button class="ligne art" data-a="ficheArticle" data-id="' + a.id + '"><span class="tuile" style="background:' + tt(fam) + '">' + esc(ini(a.nom)) + '</span>' +
+  return '<button class="ligne art" data-a="ficheArticle" data-id="' + esc(a.id) + '"><span class="tuile" style="background:' + tt(fam) + '">' + esc(ini(a.nom)) + '</span>' +
     '<div class="f"><b>' + esc(a.nom) + '</b><span>' + esc((a.code ? a.code + ', ' : '') + fam) + '</span></div>' +
     '<div class="q"><b class="n">' + F(q) + '</b>' + etiqStock(a, q) + (s > 0 ? '<i class="jg ' + niv + '"><i style="width:' + pc + '%"></i></i>' : '') + '</div>' +
     '<div class="px"><b class="n">' + M(a.pv) + '</b></div></button>';
@@ -24,9 +24,9 @@ ligneVente = function (v) {
   if (!TH()) return ligneVenteCl(v);
   const c = v.clientId && C.tiers(v.clientId), du = v.total - v.paye, nom = c ? c.nom : 'Client de passage', u = (C.user(v.userId) || {}).nom || '';
   const st = v.annule ? '<span class="etiq ko">Annulée</span>' : du > 0 ? '<span class="etiq al">Crédit ' + M(du) + '</span>' : '<span class="etiq">Payée</span>';
-  return '<button class="ligne vte" data-a="detailVente" data-id="' + v.id + '">' +
+  return '<button class="ligne vte" data-a="detailVente" data-id="' + esc(v.id) + '">' +
     (c ? '<span class="tuile" style="background:' + tt(nom) + '">' + esc(ini(nom)) + '</span>' : '<span class="tuile" style="background:#EEF0EC">' + ic('caisse') + '</span>') +
-    '<div class="f"><b>' + esc(nom) + '</b><span class="lg">' + v.num + '</span><span class="ct">' + v.num + ', ' + dh(v.date) + ', ' + esc(u) + '</span></div>' +
+    '<div class="f"><b>' + esc(nom) + '</b><span class="lg">' + esc(v.num) + '</span><span class="ct">' + esc(v.num) + ', ' + dh(v.date) + ', ' + esc(u) + '</span></div>' +
     '<div class="dt">' + dh(v.date) + '</div><div class="us"><i>' + esc(ini(u)) + '</i>' + esc(u) + '</div>' +
     '<div class="mt"><b class="n">' + M(v.total) + '</b></div><div class="st">' + st + '</div></button>';
 };
@@ -36,14 +36,15 @@ const listeTiersCl = listeTiers;
 listeTiers = function () {
   if (!TH()) return listeTiersCl();
   const f = S.f, q = sansAccent(f.tq).trim(), cli = f.ttab === 'client';
-  const L = C.db.tiers.filter(t => t.type === f.ttab && (!q || sansAccent(t.nom + ' ' + (t.tel || '')).indexOf(q) >= 0)).map(t => ({ t, du: C.solde(t.id) })).sort((a, b) => b.du - a.du || a.t.nom.localeCompare(b.t.nom));
+  const L = C.db.tiers.filter(t => t.type === f.ttab && (!q || cleRecherche(t).indexOf(q) >= 0)).map(t => ({ t, du: C.solde(t.id) })).sort((a, b) => b.du - a.du || TRI_FR.compare(a.t.nom, b.t.nom));
   if (!L.length) return '<div class="carte">' + vide(cli ? 'Aucun client' : 'Aucun fournisseur', 'Ajoutez-en un avec le bouton en haut.') + '</div>';
-  const tot = L.reduce((s, x) => s + Math.max(0, x.du), 0), max = Math.max(1, ...L.map(x => x.du));
-  return '<p class="petit doux" style="margin:0 2px 6px">' + (cli ? 'Total des crédits à encaisser : ' : 'Total des dettes à payer : ') + '<b class="n">' + M(tot) + '</b></p><div class="liste">' + L.map(x =>
-    '<button class="ligne trs" data-a="ficheTiers" data-id="' + x.t.id + '"><span class="tuile rond" style="background:' + tt(x.t.nom) + '">' + esc(ini(x.t.nom)) + '</span>' +
+  const tot = L.reduce((s, x) => s + Math.max(0, x.du), 0), max = L.reduce((m, x) => Math.max(m, x.du), 1), nb = S.f.tmax || 60;
+  return '<p class="petit doux" style="margin:0 2px 6px">' + (cli ? 'Total des crédits à encaisser : ' : 'Total des dettes à payer : ') + '<b class="n">' + M(tot) + '</b></p><div class="liste">' + L.slice(0, nb).map(x =>
+    '<button class="ligne trs" data-a="ficheTiers" data-id="' + esc(x.t.id) + '"><span class="tuile rond" style="background:' + tt(x.t.nom) + '">' + esc(ini(x.t.nom)) + '</span>' +
     '<div class="f"><b>' + esc(x.t.nom) + '</b><span>' + esc(x.t.tel || 'Pas de numéro') + '</span></div>' +
     '<div class="pt">' + (x.du > 0 ? '<i class="jg ' + (cli ? 'al' : 'ok') + '"><i style="width:' + Math.max(3, x.du / max * 100) + '%"></i></i><span class="n">' + Math.round(x.du / Math.max(1, tot) * 100) + ' %</span>' : '') + '</div>' +
-    '<div class="d">' + (x.du > 0 ? '<b class="n rouge">' + M(x.du) + '</b><span>' + (cli ? 'nous doit' : 'à payer') + '</span>' : '<span class="etiq">À jour</span>') + '</div></button>').join('') + '</div>';
+    '<div class="d">' + (x.du > 0 ? '<b class="n rouge">' + M(x.du) + '</b><span>' + (cli ? 'nous doit' : 'à payer') + '</span>' : '<span class="etiq">À jour</span>') + '</div></button>').join('') + '</div>' +
+    (L.length > nb ? '<button class="btn large" style="margin-top:8px" data-a="tiersPlus">Voir les ' + (L.length - nb) + ' autres</button>' : '');
 };
 }
 

@@ -27,7 +27,7 @@ function ligneCl(x, rang, tri, dormant) {
   const sous = dormant && x.qte <= 0
     ? (() => { const d = x.article ? derniereVente(x.id) : 0; return d ? 'Dernière vente le ' + dj(d) : 'Jamais vendu'; })()
     : (tri === 'qte' ? M(x.ca) + (admin() ? ' · marge ' + M(x.marge) : '') : F(x.qte) + ' vendu' + (Math.abs(x.qte) > 1 ? 's' : '') + (admin() && tri === 'ca' ? ' · marge ' + M(x.marge) : ''));
-  const bal = x.article ? 'button class="ligne" data-a="ficheArticle" data-id="' + x.id + '"' : 'div class="ligne"';
+  const bal = x.article ? 'button class="ligne" data-a="ficheArticle" data-id="' + esc(x.id) + '"' : 'div class="ligne"';
   return '<' + bal + '><span class="rang">' + rang + '</span><div class="f"><b>' + esc(x.nom) + '</b><span>' + esc(sous) + '</span></div>' +
     '<div class="d"><b class="n">' + val + '</b><span>' + (x.article ? 'en stock : ' + F(x.stock) : 'hors stock') + '</span></div></' + (x.article ? 'button' : 'div') + '>';
 }

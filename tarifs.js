@@ -40,7 +40,7 @@ vueActivation = function () {
 const modaleLicenceTarifs = modaleLicence;
 modaleLicence = function () {
   modaleLicenceTarifs();
-  if (etat.aVie) return;
+  if (etat.aVie || !admin()) return; // tarifs : gérant seulement
   const c = document.querySelector('#modale .carte'); if (c) c.insertAdjacentHTML('afterend', '<div style="margin-top:12px">' + blocTarifs(false) + '</div>');
 };
 A.licence = () => modaleLicence();

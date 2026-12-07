@@ -34,9 +34,9 @@ function contenuInv() {
   let h = adm ? '<button class="btn p large" style="margin-bottom:12px" data-a="invNouveau">' + ic('ajout') + 'Nouvel inventaire</button>' : '';
   if (!L.length) return h + '<div class="carte">' + vide('Aucun inventaire', adm ? 'Un inventaire, c’est compter ce qui est vraiment dans le dépôt. L’application compare avec le stock et corrige les écarts en une fois.' : 'Le gérant lance l’inventaire ; vous pourrez ensuite saisir les quantités comptées ici.') + '</div>';
   if (enCours.length) h += '<p class="petit doux gras" style="margin:2px 2px 6px">En cours</p><div class="liste">' + enCours.map(x => { const n = articlesInv(x).length, c = nbComptes(x);
-    return '<button class="ligne" data-a="invOuvrir" data-id="' + x.id + '"><div class="f"><b>' + esc(x.num) + ' · ' + esc(portee(x)) + '</b><span>Commencé le ' + dj(x.date) + ' par ' + esc((C.user(x.userId) || {}).nom || '') + '</span></div><div class="d"><b class="n">' + F(c) + ' / ' + F(n) + '</b><span>comptés</span></div></button>'; }).join('') + '</div>';
+    return '<button class="ligne" data-a="invOuvrir" data-id="' + esc(x.id) + '"><div class="f"><b>' + esc(x.num) + ' · ' + esc(portee(x)) + '</b><span>Commencé le ' + dj(x.date) + ' par ' + esc((C.user(x.userId) || {}).nom || '') + '</span></div><div class="d"><b class="n">' + F(c) + ' / ' + F(n) + '</b><span>comptés</span></div></button>'; }).join('') + '</div>';
   if (finis.length) h += '<p class="petit doux gras" style="margin:16px 2px 6px">Terminés</p><div class="liste">' + finis.map(x => { const t = totaux(x);
-    return '<button class="ligne" data-a="invRapport" data-id="' + x.id + '"><div class="f"><b>' + esc(x.num) + ' · ' + esc(portee(x)) + '</b><span>Validé le ' + dj(x.valideLe) + ' · ' + F(x.lignes.length) + ' article' + (x.lignes.length > 1 ? 's' : '') + ' compté' + (x.lignes.length > 1 ? 's' : '') + '</span></div><div class="d">' +
+    return '<button class="ligne" data-a="invRapport" data-id="' + esc(x.id) + '"><div class="f"><b>' + esc(x.num) + ' · ' + esc(portee(x)) + '</b><span>Validé le ' + dj(x.valideLe) + ' · ' + F(x.lignes.length) + ' article' + (x.lignes.length > 1 ? 's' : '') + ' compté' + (x.lignes.length > 1 ? 's' : '') + '</span></div><div class="d">' +
       (t.nb ? '<b class="n">' + (adm ? (t.net > 0 ? '+' : '') + M(t.net) : F(t.nb) + ' écart' + (t.nb > 1 ? 's' : '')) + '</b><span>' + (adm ? F(t.nb) + ' écart' + (t.nb > 1 ? 's' : '') : '') + '</span>' : '<b class="n">0</b><span>aucun écart</span>') + '</div></button>'; }).join('') + '</div>';
   return h;
 }
@@ -77,8 +77,8 @@ function lignesComptage(x) {
   return '<div class="liste">' + L.slice(0, 300).map(a => {
     const c = x.comptes[a.id], prevu = C.qte(a.id, x.depotId), e = c == null ? 0 : c - prevu;
     return '<div class="ligne invl"><div class="f"><b>' + esc(a.nom) + '</b><span>' + esc([a.code, a.unite || 'pièce'].filter(Boolean).join(' · ')) + (adm ? ' · prévu ' + F(prevu) : '') + '</span>' +
-      (adm ? '<span class="invE" data-e="' + a.id + '">' + badge(c, e) + '</span>' : '') + '</div>' +
-      '<input class="invQ" inputmode="decimal" data-in="invq" data-id="' + a.id + '" value="' + (c == null ? '' : c) + '" placeholder="Compté" aria-label="Quantité comptée de ' + esc(a.nom) + '"></div>';
+      (adm ? '<span class="invE" data-e="' + esc(a.id) + '">' + badge(c, e) + '</span>' : '') + '</div>' +
+      '<input class="invQ" inputmode="decimal" data-in="invq" data-id="' + esc(a.id) + '" value="' + (c == null ? '' : c) + '" placeholder="Compté" aria-label="Quantité comptée de ' + esc(a.nom) + '"></div>';
   }).join('') + '</div>' + (L.length > 300 ? '<p class="petit doux" style="margin-top:8px">300 premiers articles affichés : cherchez un nom pour trouver les autres.</p>' : '');
 }
 const badge = (c, e) => c == null ? '' : e === 0 ? '<span class="etiq">juste</span>' : '<span class="etiq ' + (e < 0 ? 'ko' : 'al') + '">' + (e > 0 ? '+' : '') + F(e) + '</span>';
@@ -102,7 +102,7 @@ I.invq = (v, el) => {
   const id = el.dataset.id, n = nbr(v);
   if (Number.isNaN(n)) { el.classList.add('err'); return; } el.classList.remove('err');
   if (n == null) delete x.comptes[id]; else x.comptes[id] = n;
-  const b = document.querySelector('[data-e="' + id + '"]'); if (b) b.innerHTML = badge(n, n == null ? 0 : n - C.qte(id, x.depotId));
+  const b = document.querySelector('[data-e="' + esc(id) + '"]'); if (b) b.innerHTML = badge(n, n == null ? 0 : n - C.qte(id, x.depotId));
   const p = $('#invp'); if (p) p.innerHTML = progres(x);
   enregistrer();
 };
@@ -114,7 +114,7 @@ document.addEventListener('keydown', e => {
     const a = articlesInv(x).find(y => sansAccent(y.code || '') === q) || (articlesInv(x).filter(y => sansAccent(y.nom + ' ' + (y.code || '')).indexOf(q) >= 0).length === 1 ? articlesInv(x).find(y => sansAccent(y.nom + ' ' + (y.code || '')).indexOf(q) >= 0) : null);
     if (!a) return toast('Aucun article avec ce code', true);
     S.inv.q = a.code || a.nom; e.target.value = S.inv.q; $('#invl').innerHTML = lignesComptage(x);
-    const i = document.querySelector('.invQ[data-id="' + a.id + '"]'); if (i) { i.focus(); i.select(); }
+    const i = document.querySelector('.invQ[data-id="' + esc(a.id) + '"]'); if (i) { i.focus(); i.select(); }
   } else if (e.target.classList && e.target.classList.contains('invQ')) {
     e.preventDefault(); const r = $('#invr'); if (r) { r.value = ''; S.inv.q = ''; const x = inv(S.inv.id); if (x) $('#invl').innerHTML = lignesComptage(x); r.focus(); }
   }
@@ -135,7 +135,7 @@ A.invRetour = () => ecranComptage();
 A.invSupprimer = () => {
   const x = inv(S.inv.id); if (!x || !admin()) return;
   confirmer('Supprimer l’inventaire ' + x.num, 'Les quantités déjà comptées seront perdues. Le stock ne change pas.', 'Supprimer', () => {
-    C.db.inventaires = invs().filter(y => y.id !== x.id); S.inv = null; sauver(); fermer(); rendre(); toast('Inventaire ' + x.num + ' supprimé');
+    C.db.inventaires = invs().filter(y => y.id !== x.id); (C.db.meta.retires || (C.db.meta.retires = {}))['i_' + x.id] = Date.now(); S.inv = null; sauver(); fermer(); rendre(); toast('Inventaire ' + x.num + ' supprimé');
   }, true);
 };
 

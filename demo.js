@@ -27,7 +27,7 @@ window.demoDemarrer = async function () {
 function demoBoutique() {
   const d = C.db = C.vide(), J = 864e5;
   d.meta.shop = { nom: 'LA RÉFÉRENCE', tel: '07 48 67 13 34', adresse: 'Man, quartier Commerce', rccm: 'CI-MAN-2026-B-1042', pied: 'Merci de votre confiance.' };
-  d.users.push({ id: 'u1', nom: 'Awa', role: 'gerant', pin: '1234', actif: true }, { id: 'u2', nom: 'Moussa', role: 'caissier', pin: '1111', actif: true });
+  d.users.push({ id: 'u1', nom: 'Awa', role: 'gerant', pin: hachPin('u1', '1234'), pinLen: 4, actif: true }, { id: 'u2', nom: 'Moussa', role: 'caissier', pin: hachPin('u2', '1111'), pinLen: 4, actif: true });
   d.depots.push({ id: 'd1', nom: 'Magasin' }, { id: 'd2', nom: 'Réserve' });
   [['f1', 'Literie'], ['f2', 'Linge de maison'], ['f3', 'Tapis'], ['f4', 'Accessoires']].forEach(x => d.familles.push({ id: x[0], nom: x[1] }));
   const art = [

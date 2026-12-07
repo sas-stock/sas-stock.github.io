@@ -137,7 +137,9 @@ const rendreBase = rendre;
 rendre = function () {
   /* le choix de la boutique arrive avec la synchronisation : on suit ce qu'elle dit */
   if (typeof compte !== 'undefined' && compte && C.db && C.db.users && C.db.users.length) appliquerTheme(C.db.meta.opt.theme === 'foret');
-  else if (!(typeof compte !== 'undefined' && compte)) appliquerTheme(false, false); // page d'accueil du site : toujours classique
+  /* page d'accueil du site (personne n'est connecté) : toujours classique. Pendant le chargement
+     de la boutique, on garde l'apparence de la dernière ouverture : plus de clignotement. */
+  else if (!(typeof compte !== 'undefined' && compte) && typeof etat !== 'undefined' && etat.raison === 'compte') appliquerTheme(false, false);
   rendreBase();
   if (!TH()) return;
   try { habiller(); } catch (e) { console.warn('habillage', e); }

@@ -292,6 +292,8 @@ table.t .d{text-align:right}
 .f-sign{min-width:110px;padding-bottom:36px}
 .f-tab tr,.f-tot,.f-bas{break-inside:avoid;page-break-inside:avoid}
 .f-tot{break-after:avoid;page-break-after:avoid}
+.f-tab thead{display:table-header-group}.f-fin{break-inside:avoid;page-break-inside:avoid}
+.f-tab tr.f-pied td{border-left:hidden;border-right:hidden;border-bottom:hidden;border-top:1.5px solid #111;padding:0;background:#fff}.f-tab tbody.f-der{break-inside:avoid;page-break-inside:avoid}.traits-fact .f-tab tbody tr.f-pied td{border-bottom:hidden}
 .liste.rangs .ligne{gap:10px}.liste.rangs .rang{flex:0 0 22px;text-align:center;font-weight:700;color:var(--doux);font-variant-numeric:tabular-nums}
 .rangee.rem input{flex:2;min-width:0}.rangee.rem select{flex:1;min-width:92px}
 .f-tot1{display:none}
@@ -299,7 +301,7 @@ table.t .d{text-align:right}
 .f-tampon{display:inline-block;margin-top:14px;padding:6px 14px;border:2.5px solid #B71818;color:#B71818;font-weight:800;font-size:1.15rem;text-transform:uppercase;letter-spacing:.06em;transform:rotate(-3deg);border-radius:4px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 @media(max-width:480px){.facture{padding:14px 10px;font-size:.78rem}.f-tab th{font-size:.68rem;padding:5px 3px}.f-tab td{padding:4px 3px}}
 @page{margin:12mm 10mm 16mm;@bottom-center{content:"Page " counter(page) " / " counter(pages);font-size:9pt;color:#555}}
-@media print{html,body{height:auto}#modale .boite{max-width:none;width:100%;overflow:visible}.facture{border:0;padding:0;font-size:11pt}.f-tab tr.vide td{height:300px}.f-tab tr.court td{height:60px}.f-logo{max-width:120px;max-height:90px}}
+@media print{html,body{height:auto}#modale .boite{max-width:none;width:100%;overflow:visible}.facture{border:0;padding:0;font-size:11pt}.f-tab tr.vide td{height:90px}.f-tab tr.court td{height:60px}.f-logo{max-width:120px;max-height:90px}}
 </style>
 <style>
 /* 2.6 : corrections d'affichage et caisse rapide */
@@ -334,6 +336,23 @@ table.t .d{text-align:right}
 .jauge{display:block;height:6px;border-radius:3px;background:var(--trait);margin-top:8px;overflow:hidden;max-width:240px}.jauge i{display:block;height:100%;background:var(--vert);border-radius:3px}
 .ligne .d span{display:block;font-size:.76rem;color:var(--doux);font-weight:500}
 .lotc{grid-column:1/-1;display:flex;align-items:center;gap:8px;font-size:.82rem;color:var(--doux)}.lotc select{flex:1;min-width:0;padding:7px 8px;font-size:.86rem}
+/* code secret en paysage (téléphone couché) : le clavier à droite, tout tient dans l'écran */
+@media (max-height:500px) and (min-width:560px){
+.porte{padding:10px 16px}.porte .in:has(.clavier){max-width:660px}.porte .in:has(.clavier) .marque{display:none}
+.porte .carte:has(> .clavier){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);grid-template-rows:1fr auto auto auto 1fr;column-gap:22px;padding:14px 16px}
+.porte .carte:has(> .clavier) > :not(.clavier){grid-column:1}.porte .carte:has(> .clavier) > h2{grid-row:2}.porte .carte:has(> .clavier) > p{grid-row:3}.porte .carte:has(> .clavier) > .pin{grid-row:4}
+.porte .carte > .clavier{grid-column:2;grid-row:1/6;gap:6px}
+.porte .carte > .clavier button{min-height:0;height:min(18vh,60px)}
+}
+/* message au-dessus de la barre « Total / Valider la vente » quand elle est affichée */
+#toast{width:max-content}
+@media(max-width:899px){body:has(.barreC) #toast{bottom:calc(var(--nav) + env(safe-area-inset-bottom) + 82px)}}
+/* Payé non livré, Relances : « Plus » en surbrillance (aussi sur ordinateur) et lien de retour */
+.retourPlus{margin-bottom:10px}
+@media(min-width:900px){.nav:not(:has(.sec.on)) .plus.on{display:flex}}
+/* noms d'articles complets : jusqu'à 3 lignes, puis coupés */
+.ligne .f b{white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden}
+.favs b{-webkit-line-clamp:3;line-clamp:3;overflow-wrap:anywhere}
 </style>
 <script>try{if(localStorage.getItem('sas_theme')==='foret'){document.documentElement.classList.add('th-foret');document.write('<link id="thcss" rel="stylesheet" href="theme.css">')}}catch(e){}</script>
 </head>

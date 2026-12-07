@@ -18,15 +18,25 @@ function favoris() {
 }
 function blocFavoris() {
   const L = favoris(); if (!L.length) return '';
-  return '<p class="petit doux gras" style="margin:4px 2px 6px">Les plus vendus</p><div class="favs">' + L.map(a => '<button data-a="pAjoute" data-id="' + a.id + '"><b>' + esc(a.nom) + '</b><span class="n">' + M(a.pv) + '</span></button>').join('') + '</div>';
+  return '<p class="petit doux gras" style="margin:4px 2px 6px">Les plus vendus</p><div class="favs">' + L.map(a => '<button data-a="pAjoute" data-id="' + esc(a.id) + '"><b>' + esc(a.nom) + '</b><span class="n">' + M(a.pv) + '</span></button>').join('') + '</div>';
 }
+/* 2.16.0 : la liste des clients de la caisse n'est triée et construite qu'une fois par changement
+   (avant : à chaque article ajouté, 0,3 à 0,6 s sur un téléphone avec 2 000 clients). */
+const TRI_NOM = new Intl.Collator('fr', { sensitivity: 'base' });
+let _cliK = null, _cli = [], _cliH = '';
+function clientsTries() {
+  const T = C.db.tiers, k = [C.db, T, T.length, C.rev];
+  if (!_cliK || k.some((x, i) => x !== _cliK[i])) { _cliK = k; _cli = T.filter(t => t.type === 'client').sort((a, b) => TRI_NOM.compare(a.nom, b.nom)); _cliH = _cli.map(c => '<option value="' + esc(c.id) + '">' + esc(c.nom) + '</option>').join(''); }
+  return _cli;
+}
+function optionsClients(L, id) { const h = _cliH; if (!id) return h; const m = '<option value="' + esc(id) + '">'; return h.replace(m, '<option value="' + esc(id) + '" selected>'); }
 V.caisse = function () {
   const p = S.panier, dv = depotVente(), libre = admin() || C.db.meta.opt.prixLibre, tot = totalPanier(p);
-  const clients = C.db.tiers.filter(t => t.type === 'client').sort((a, b) => a.nom.localeCompare(b.nom));
+  const clients = clientsTries();
   const scan = scanDispo() ? '<button class="scan" data-a="scanner" aria-label="Scanner un code-barres">' + IC_SCAN + '</button>' : '';
   return (p.remplace ? '<div class="bandeau" style="border-radius:12px;margin-bottom:10px"><span>Correction de la facture <b>' + esc(p.remplaceNum) + '</b> : modifiez ce qui est faux, puis validez.</span><button data-a="pAbandon">Abandonner</button></div>' : '') +
     '<div class="titre"><h1>Caisse</h1>' + (p.lignes.length ? '<button class="btn mini d" data-a="pVider">Vider le panier</button>' : '') + '</div>' +
-    (C.db.depots.length > 1 ? '<label class="ch depv"><span>Vendre depuis le dépôt</span><select data-ch="pDepot"' + (p.remplace ? ' disabled' : '') + '>' + C.db.depots.map(d => '<option value="' + d.id + '"' + (d.id === dv.id ? ' selected' : '') + '>' + esc(d.nom) + '</option>').join('') + '</select></label>' : '') +
+    (C.db.depots.length > 1 ? '<label class="ch depv"><span>Vendre depuis le dépôt</span><select data-ch="pDepot"' + (p.remplace ? ' disabled' : '') + '>' + C.db.depots.map(d => '<option value="' + esc(d.id) + '"' + (d.id === dv.id ? ' selected' : '') + '>' + esc(d.nom) + '</option>').join('') + '</select></label>' : '') +
     '<div class="caisse2"><div>' +
     (p.lignes.length ? '<div class="liste panier" style="margin-bottom:10px">' + p.lignes.map((l, i) => { const a = l.libre ? { nom: l.nom } : C.article(l.articleId);
       return '<div class="pl" data-i="' + i + '"><div class="nm"><span>' + esc(a.nom) + '</span><span class="n" data-lt>' + M(l.qte > 0 && l.pu >= 0 ? l.qte * l.pu : 0) + '</span></div>' +
@@ -37,21 +47,30 @@ V.caisse = function () {
     '<div class="cherche' + (scan ? ' avec-scan' : '') + '">' + ic('loupe') + '<input id="rech" data-in="rech" placeholder="' + (scan ? 'Nom ou code de l’article' : 'Tapez le nom ou le code d’un article') + '" autocomplete="off" enterkeyhint="search">' + scan + '</div><div id="res" style="margin-top:8px">' + blocFavoris() + '</div>' +
     (!C.db.articles.length ? '<div class="carte" style="margin-top:10px">' + vide('Aucun article enregistré', admin() ? 'Créez vos articles dans Stock, puis revenez vendre.' : 'Demandez au gérant d’ajouter les articles.') + '</div>' : '') +
     '</div><div class="encaisse" style="margin-top:14px"' + (p.lignes.length ? '' : ' hidden') + '><div class="tt"><span>Total à payer</span><b class="n" id="ctot">' + M(tot) + '</b></div>' +
-    '<label class="ch" style="margin-top:10px"><span>Client</span><div class="rangee"><select class="f" data-ch="pClient"><option value="">Client de passage</option>' + clients.map(c => '<option value="' + c.id + '"' + (p.clientId === c.id ? ' selected' : '') + '>' + esc(c.nom) + '</option>').join('') + '</select>' +
+    '<label class="ch" style="margin-top:10px"><span>Client</span><div class="rangee"><select class="f" data-ch="pClient"><option value="">Client de passage</option>' + optionsClients(clients, p.clientId) + '</select>' +
     '<button type="button" class="btn mini" data-a="nouveauTiers" data-type="client" data-pour="panier">Nouveau</button></div></label>' +
     '<label class="ch"><span>Montant reçu</span><input inputmode="numeric" data-in="precu" id="precu" value="' + (p.recu == null ? '' : p.recu) + '" placeholder="' + F(tot) + ' (tout est payé)"></label>' +
     '<label class="ch"><span>Moyen de paiement</span><select data-ch="pMode">' + MODES.map(m => '<option' + ((p.mode || 'Espèces') === m ? ' selected' : '') + '>' + esc(m) + '</option>').join('') + '</select></label>' +
     '<p class="info" id="cinfo"></p><button class="btn m large" data-a="pValider" id="cval">' + (p.remplace ? 'Valider la facture corrigée' : 'Valider la vente') + '</button></div></div>' +
-    (p.lignes.length ? '<div class="barreC"><div><span>Total à payer</span><b class="n" id="btot">' + M(tot) + '</b></div><button class="btn m" data-a="pValider">' + (p.remplace ? 'Valider la correction' : 'Valider la vente') + '</button></div><div class="espaceC"></div>' : '');
+    (p.lignes.length ? '<div class="barreC"><div><span>Total à payer</span><b class="n" id="btot">' + M(tot) + '</b><span id="bmon" class="n"></span></div><button class="btn m" data-a="pValider">' + (p.remplace ? 'Valider la correction' : 'Valider la vente') + '</button></div><div class="espaceC"></div>' : '');
 };
 const majCaisseBase = majCaisse;
-majCaisse = function () { majCaisseBase(); const b = $('#btot'); if (b) b.textContent = M(totalPanier(S.panier)); };
+majCaisse = function () { majCaisseBase(); const b = $('#btot'); if (b) b.textContent = M(totalPanier(S.panier));
+  const bm = $('#bmon'); if (bm) { const m = monnaiePanier(S.panier); bm.textContent = m.invalide ? 'Montant invalide' : m.monnaie > 0 ? 'Monnaie à rendre : ' + M(m.monnaie) : ''; } };
+/* monnaie à rendre : sur une faute de frappe (un zéro de trop) on demande confirmation avant d'enregistrer */
+const MONNAIE_ALERTE = 50000, MONNAIE_MAX = 10000000;
+function monnaiePanier(p) {
+  const tot = totalPanier(p), D = typeof dejaPaye === 'function' ? Math.min(dejaPaye(p), tot) : 0, du = Math.max(0, tot - D), r = p.recu;
+  if (r == null) return { du, monnaie: 0 };
+  if (!(r >= 0)) return { du, monnaie: 0, invalide: true };
+  return { du, monnaie: Math.max(0, Math.round(r - du)) };
+}
 majRes = function () {
   const r = $('#rech'), box = $('#res'); if (!r || !box) return;
   const q = r.value, L = chercheArticles(q), dv = depotVente();
   if (!q.trim()) { box.innerHTML = blocFavoris(); return; }
   box.innerHTML = '<div class="liste">' + L.map(a => { const s = stockVisible(a, dv, S.panier);
-    return '<button class="ligne" data-a="pAjoute" data-id="' + a.id + '"><div class="f"><b>' + esc(a.nom) + '</b><span>' + esc(a.code || '') + ' En stock : ' + F(s) + ' ' + etiqStock(a, s) + (stockAilleurs(a, dv) ? ' <span class="aill">· ' + esc(stockAilleurs(a, dv)) + '</span>' : '') + '</span></div><div class="d"><b class="n">' + M(a.pv) + '</b></div></button>'; }).join('') +
+    return '<button class="ligne" data-a="pAjoute" data-id="' + esc(a.id) + '"><div class="f"><b>' + esc(a.nom) + '</b><span>' + esc(a.code || '') + ' En stock : ' + F(s) + ' ' + etiqStock(a, s) + (stockAilleurs(a, dv) ? ' <span class="aill">· ' + esc(stockAilleurs(a, dv)) + '</span>' : '') + '</span></div><div class="d"><b class="n">' + M(a.pv) + '</b></div></button>'; }).join('') +
     '<button class="ligne" data-a="pLibre"><div class="f"><b>Ajouter « ' + esc(q.trim()) + ' » (hors stock)</b><span>Saisir la quantité et le prix</span></div><div class="d"><b class="n">+</b></div></button></div>';
 };
 I.rech = () => majRes();
@@ -73,6 +92,13 @@ CH.pMode = v => { S.panier.mode = v; };
 A.pValider = () => {
   const p = S.panier;
   const o = { lignes: p.lignes.map(l => ({ articleId: l.articleId, libre: l.libre, nom: l.nom, qte: l.qte, pu: l.pu })), clientId: p.clientId, recu: p.recu, mode: p.mode || 'Espèces', userId: S.user.id, depotId: depotVente().id, remise: p.remise };
+  const mn = monnaiePanier(p);
+  if (mn.invalide) return toast('Montant reçu invalide : tapez un nombre, par exemple 5000.', true);
+  if (mn.monnaie > MONNAIE_MAX) return toast('Montant reçu trop élevé : la monnaie à rendre serait de ' + M(mn.monnaie) + '. Vérifiez le montant.', true);
+  if ((mn.monnaie > mn.du || mn.monnaie > MONNAIE_ALERTE) && p.monnaieOk !== p.recu) {
+    const recu = p.recu;
+    return confirmer('Vérifiez la monnaie', 'Reçu : ' + M(recu) + '. Monnaie à rendre : ' + M(mn.monnaie) + '. C’est bien ça ?', 'Oui, valider', () => { if (S.panier === p && p.recu === recu) { p.monnaieOk = recu; A.pValider(); } });
+  }
   const v = agir(() => p.remplace ? C.remplacerVente(p.remplace, o) : C.creerVente(o));
   if (v) { S.panier = panierVide(); rendre(); ticketVente(v.id, true); if (v.remplace) toast('Facture ' + v.num + ' émise : elle remplace ' + v.remplace); }
 };
@@ -172,6 +198,7 @@ function pdfFacture(v) {
   txt('Destinataire', 350, y - 12, 10, 1); (c ? [c.nom, c.tel] : ['Client de passage']).filter(Boolean).forEach((l, i) => txt(l, 350, y - 26 - i * 12, 9));
   y -= hI + 28;
   txt('Facture n° ' + v.num + (v.annule ? ' (annulée)' : ''), W - mg, y, 15, 1, 'd'); y -= 12;
+  if (window.__DEMO) { txt('DÉMONSTRATION - SANS VALEUR', mg, y + 12, 15, 1, 'g', '0.7 0.15 0.12'); }
   const cols = [[226, 'Désignation des produits', 'g'], [60, 'Quantité', 'c'], [54, 'Unité', 'c'], [85, 'Prix unitaire', 'd'], [90, 'Total', 'd']], xs = [];
   let xc = mg; cols.forEach(k => { xs.push(xc); xc += k[0]; });
   let haut;
@@ -197,7 +224,7 @@ function pdfFacture(v) {
     const a = C.article(l.articleId) || {}, T = couper(l.nom, 9, cols[0][0] - 10), h = 7 + T.length * 11;
     if (y - h < (totFait ? bas : bas + hTot)) { fin(); if (!totFait) { blocTotaux(); totFait = true; } suite(); }
     T.forEach((t, k) => txt(t, xs[0] + 5, y - 12 - k * 11, 9));
-    cel(F(l.qte), 1, y - 12); cel(a.unite || 'pièce', 2, y - 12); cel(M(l.pu), 3, y - 12); cel(M(l.qte * l.pu), 4, y - 12);
+    cel(F(l.qte), 1, y - 12); cel(uniteLigne(l), 2, y - 12); cel(M(l.pu), 3, y - 12); cel(M(l.qte * l.pu), 4, y - 12);
     y -= h; if (traits) trait(mg, y, mg + LT, y, 0.5);
   });
   if (v.lignes.length < 8) y -= 60;
@@ -241,7 +268,7 @@ const ticketVenteBase = ticketVente;
 ticketVente = function (id, nouveau) {
   ticketVenteBase(id, nouveau);
   const r = $('#modale .rangee.nonimp'); if (!r || !r.firstElementChild) return;
-  r.firstElementChild.insertAdjacentHTML('afterend', '<button class="btn f" data-a="pdfVente" data-id="' + id + '">' + ic('envoi') + 'Envoyer le PDF</button>');
+  r.firstElementChild.insertAdjacentHTML('afterend', '<button class="btn f" data-a="pdfVente" data-id="' + esc(id) + '">' + ic('envoi') + 'Envoyer le PDF</button>');
   const w = r.querySelector('a.btn'); if (w) w.lastChild.textContent = 'WhatsApp (texte)';
 };
 
@@ -458,7 +485,7 @@ A.detailDette = d => {
   const [tid, did] = d.id.split('|'), t = C.tiers(tid), x = t && (t.dettes || []).find(y => y.id === did); if (!x) return;
   ouvrir('Somme due ajoutée', '<div class="chiffre fort" style="margin-bottom:12px"><span>' + esc(t.nom) + '</span><b class="n">' + M(x.montant) + '</b><span>' + esc(dh(x.date)) + '</span></div>' +
     '<div class="carte"><p><b>Motif :</b> ' + esc(x.note || 'sans motif') + '</p><p class="petit doux">Ajoutée par ' + esc(nomU(x.userId)) + '</p></div>' +
-    '<div class="rangee" style="margin-top:12px"><button class="btn f" data-a="ficheTiers" data-id="' + tid + '">Retour</button>' + (admin() ? '<button class="btn d f" data-a="retirerDette" data-id="' + d.id + '">Supprimer (erreur de saisie)</button>' : '') + '</div>');
+    '<div class="rangee" style="margin-top:12px"><button class="btn f" data-a="ficheTiers" data-id="' + esc(tid) + '">Retour</button>' + (admin() ? '<button class="btn d f" data-a="retirerDette" data-id="' + esc(d.id) + '">Supprimer (erreur de saisie)</button>' : '') + '</div>');
 };
 A.retirerDette = d => {
   const [tid, did] = d.id.split('|');

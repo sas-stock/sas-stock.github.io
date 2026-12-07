@@ -11,7 +11,7 @@ const FONCTIONS = [
     i: 'tel-stock', a: 'L’écran Stock de SAS STOCK : quantités restantes par article et alertes de stock bas', l: ['Alerte de rupture et de stock bas', 'Plusieurs dépôts ou magasins', 'Inventaire avec correction des écarts', 'Import de vos articles depuis Excel'] },
   { t: 'Vous savez qui vous doit quoi', s: 'Chaque client a sa fiche : ce qu’il a acheté, ce qu’il a payé, ce qu’il reste à payer. Vous enregistrez un règlement en deux touches et l’application vous signale les crédits qui traînent depuis plus de 30 jours.',
     i: 'tel-clients', a: 'La fiche d’un client dans SAS STOCK : crédit restant, historique des achats et rappel WhatsApp', l: ['Crédits clients et dettes fournisseurs', 'Reçu de règlement à envoyer', 'Relance par WhatsApp depuis la fiche', 'Alerte sur les retards'] },
-  { t: 'Des factures propres, à votre nom', s: 'Facture au format page avec votre logo, votre adresse et votre RCCM, ou petit ticket pour une imprimante de caisse. À imprimer, à envoyer en PDF ou à copier dans WhatsApp.',
+  { t: 'Des factures propres, à votre nom', s: 'Facture au format A4 avec votre logo, votre adresse et votre RCCM. Vous l’imprimez sur une imprimante ordinaire (jet d’encre ou laser), vous l’envoyez en PDF ou vous copiez son texte dans WhatsApp.',
     i: 'tel-facture', a: 'Une facture SAS STOCK au nom de la boutique, prête à imprimer ou à envoyer en PDF', l: ['Votre logo et votre RCCM', 'PDF prêt à envoyer', 'Message WhatsApp en un geste', 'Mention « livré et non payé »'] }
 ];
 const ECRANS = [
@@ -26,7 +26,7 @@ const QUESTIONS = [
   ['Puis-je l’utiliser sur plusieurs appareils ?', 'Oui, autant que vous voulez avec le même compte. Une vente faite sur le téléphone de la boutique apparaît sur l’ordinateur du bureau, et l’inverse.'],
   ['Mes employés voient-ils mes bénéfices ?', 'Non. Chaque employé entre son propre code secret. Un caissier vend, encaisse et imprime, mais ne voit ni les prix d’achat, ni les marges, ni les bénéfices, ni les rapports de la boutique.'],
   ['J’ai un magasin et un dépôt. C’est possible ?', 'Oui. Vous créez autant de dépôts que nécessaire, vous choisissez depuis quel dépôt la caisse vend, vous transférez de la marchandise de l’un à l’autre, et vous faites vos inventaires dépôt par dépôt.'],
-  ['Comment j’imprime mes factures ?', 'Au format page A4 depuis un ordinateur, ou en petit ticket sur une imprimante de caisse. Vous pouvez aussi envoyer la facture en PDF ou son texte par WhatsApp, sans imprimante.'],
+  ['Comment j’imprime mes factures ?', 'Au format A4, sur une imprimante ordinaire (jet d’encre ou laser), depuis votre ordinateur ou votre téléphone. Sans imprimante, vous envoyez la facture en PDF ou son texte par WhatsApp.'],
   ['Que se passe-t-il si mon abonnement se termine ?', 'Vos données restent intactes. L’application demande simplement de renouveler, et se rouvre toute seule dès que l’abonnement est prolongé.'],
   ['Comment payer l’abonnement ?', 'Orange Money, MTN MoMo, Moov Money, Wave ou espèces, directement auprès de ' + REVENDEUR.nom + '. Touchez une formule ci-dessus pour en discuter sur WhatsApp.']
 ];
