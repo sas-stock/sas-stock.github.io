@@ -869,10 +869,25 @@ A.appliquerDates = d => {
   sauver(true); fermer(); toast(L.filter(o => o.p !== 'm').length + ' date(s) corrigée(s).'); rendre();
 };
 RESERVE_GERANT.A.push('corrigerDates', 'appliquerDates');
+/* 2.16.2 — Copie de sécurité : sur le forfait gratuit, le serveur ne garde aucune sauvegarde.
+   Au-delà de 7 jours sans copie, le gérant voit un rappel en haut de l'accueil (pas seulement
+   dans les notifications) et fait la copie en un geste. « Plus tard » le masque jusqu'au lendemain. */
+const clePlusTard = () => 'sas_copie_plustard_' + (compte ? compte.uid : '');
+function bandeauCopie() {
+  if (!S.user || !admin() || S.vue !== 'accueil' || window.__DEMO || !etat || !etat.ok || etat.essai || !C.db || C.db.ventes.length < 10) return '';
+  const now = Date.now(), sv = C.db.meta.sauvegarde || 0; if (now - sv <= 7 * 864e5) return '';
+  let pt = 0; try { pt = +(localStorage.getItem(clePlusTard()) || 0); } catch (e) {} if (now < pt) return '';
+  const j = sv ? Math.floor((now - sv) / 864e5) : 0;
+  return '<div class="bandeau" style="border-radius:12px;margin-bottom:10px"><span><b>' + (sv ? 'Dernière copie de sécurité il y a ' + j + ' jours.' : 'Aucune copie de sécurité sur cet appareil.') + '</b> Gardez le fichier sur une clé USB ou envoyez-le-vous sur WhatsApp.</span> <span style="white-space:nowrap"><button class="btn mini p" data-a="copieMaintenant">Faire la copie</button> <button class="btn mini" data-a="copiePlusTard">Plus tard</button></span></div>';
+}
+A.copieMaintenant = () => { exporter(); rendre(); };
+RESERVE_GERANT.A.push('copieMaintenant');
+A.copiePlusTard = () => { try { localStorage.setItem(clePlusTard(), String(Date.now() + 864e5)); } catch (e) {} rendre(); };
+
 A.tiersPlus = () => { S.f.tmax = (S.f.tmax || 60) + 300; const el = $('#tl'); if (el) el.innerHTML = listeTiers(); };
 /* 2.16.0 : fichiers de deux versions mélangés (mise à jour interrompue) : on ne démarre pas sur
    un mélange. On vide le cache de l'application et on recharge ; sans réseau, on le dit. */
-const V3 = '2.16.1';
+const V3 = '2.17.0';
 function versionsCoherentes() {
   if (VERSION === V3 && C.V === V3) return true;
   let tente = false; try { tente = sessionStorage.getItem('sas_maj') === V3; sessionStorage.setItem('sas_maj', V3); } catch (e) {}

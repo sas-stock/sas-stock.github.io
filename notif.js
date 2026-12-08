@@ -65,8 +65,8 @@ function calculAlertes() {
     // copie de sécurité
     const sv = C.db.meta.sauvegarde || 0;
     // pendant l'essai la copie dans un fichier est fermée : inutile de la réclamer
-    if (!etat.essai && C.db.ventes.length >= 20 && now - sv > 30 * J)
-      L.push({ k: 'copie', sig: String(Math.floor(now / (30 * J))), n: 'info', t: sv ? 'Dernière copie de sécurité il y a ' + Math.floor((now - sv) / J) + ' jours' : 'Aucune copie de sécurité dans un fichier',
+    if (!etat.essai && C.db.ventes.length >= 10 && now - sv > 7 * J) // 2.16.2 : rappel chaque semaine (avant : chaque mois)
+      L.push({ k: 'copie', sig: String(Math.floor(now / (7 * J))), n: 'info', t: sv ? 'Dernière copie de sécurité il y a ' + Math.floor((now - sv) / J) + ' jours' : 'Aucune copie de sécurité dans un fichier',
         s: 'Vos données sont en ligne, mais une copie dans un fichier (WhatsApp, clé USB) protège en plus.', b: [['Faire une copie', 'notifCopie']] });
   }
   const nv = alerteNouveautes(lireVu()); if (nv) L.unshift(nv);
@@ -74,6 +74,8 @@ function calculAlertes() {
 }
 /* ---------- nouveautés de chaque mise à jour ---------- */
 const NOUVEAUTES = [
+  { v: '2.17.0', l: ['Nouveau menu Imprimer (écrans Stock, Clients et Plus) : état du stock à une date au choix, liste des articles, crédits clients et dettes fournisseurs, en A4, PDF ou Excel.', 'Fiche d’un client : dans sa fiche, « Imprimer la fiche » donne son relevé (achats, paiements, reste dû) à faire signer.', 'Fiches de tous les clients qui vous doivent : une page par client, prête à imprimer.'] },
+  { v: '2.16.2', l: ['Copie de sécurité : si aucune copie n’a été faite depuis 7 jours, le gérant voit un rappel en haut de l’accueil et fait la copie en un geste. Gardez le fichier sur une clé USB ou envoyez-le-vous sur WhatsApp.'] },
   { v: '2.16.1', l: ['Heure de l’appareil : si un ordinateur a travaillé hors ligne avec une date en avance, il n’est plus bloqué une fois l’heure remise à l’heure juste et reconnecté à Internet.', 'Les ventes enregistrées avec une date dans le futur sont repérées automatiquement. Le gérant les corrige en un geste depuis l’accueil ; les numéros de facture, les montants et le stock ne changent pas.'] },
   { v: '2.16.0', l: ['Ventes plus sûres : chaque vente est enregistrée sur l’appareil à l’instant où elle est validée, même si le téléphone s’éteint juste après. Une vente déjà envoyée ne peut plus disparaître d’un appareil.', 'Deux appareils modifient la même chose pendant une coupure (une somme due ajoutée sur l’ordinateur, le numéro du client corrigé sur le téléphone, un code changé, une vente annulée) : les deux modifications sont gardées, rien n’est écrasé.', 'Caisse : les noms longs s’affichent en entier (plus de confusion entre deux tailles), un zéro de trop sur le montant reçu est signalé, une quantité « à la pièce » doit être entière. Annuler ou corriger une facture qui a eu un retour n’est plus possible par erreur, et un retour sur une vente à crédit est déduit de la dette au lieu d’être rendu en espèces.', 'Facture A4 plus propre sur plusieurs pages, bouton Retour du téléphone, code secret bloqué quelques minutes après 5 erreurs, verrouillage automatique de la caisse après 10 minutes sans activité (réglable).', 'Grosses boutiques : application nettement plus rapide (ventes, écran Clients, rapports) et nouveau téléphone installé en quelques secondes. Si l’heure de l’appareil est fausse, SAS STOCK le signale avant de vendre.'] },
   { v: '2.14.0', l: ['Nouvelle apparence au choix : « Forêt & Ivoire ». Menu latéral, cartes arrondies, graphiques des ventes de la semaine et animations fluides. Pour l’essayer : Réglages › Apparence (gérant). Elle s’applique à tous les appareils de la boutique, et vous pouvez revenir à l’apparence classique à tout moment. Rien ne change dans les ventes, le stock ou les calculs.'] },

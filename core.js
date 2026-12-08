@@ -18,7 +18,7 @@
      passait plus d'une seconde par écran. On les calcule maintenant en une passe et
      on les garde jusqu'à la prochaine modification. */
   C.rev = 0;
-  C.V = '2.16.1'; // version de ce fichier (contrôlée au démarrage)
+  C.V = '2.17.0'; // version de ce fichier (contrôlée au démarrage)
   var _soldes = null, _rapports = {}, _sig = '', _vieuxD = null, _vieuxJ = null;
   C.touche = function () { C.rev++; _soldes = null; _rapports = {}; _vieuxD = _vieuxJ = null; };
   C.modifie = C.modifie || function () {}; // la synchro (ui3.js) note les enregistrements modifiés sur place
