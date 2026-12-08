@@ -265,7 +265,7 @@ function rendre() {
   if (!S.user) { app.innerHTML = vueConnexion(); return; }
   if (S.vue === 'achat' && (!S.ach || !admin())) S.vue = 'journal';
   if (S.vue === 'reglages' && !admin()) S.vue = 'accueil'; // Réglages : gérant seulement
-  app.innerHTML = coque((V[S.vue] || V.accueil)());
+  app.innerHTML = coque((typeof bandeauDates === 'function' ? bandeauDates() : '') + (V[S.vue] || V.accueil)());
   if (apres[S.vue]) apres[S.vue]();
 }
 function aller(v) {

@@ -144,7 +144,7 @@ function appliquer(docs, enLot) {
     const nom = x.k === 'cfg' ? null : LISTES[x.k[0]], L = nom ? d[nom] || (d[nom] = []) : null, id = x.k.slice(2), i = L ? (pos(nom, L).has(id) ? pos(nom, L).get(id) : -1) : -1;
     const base = j => { if (avecBase(x.k)) { if (j == null) delete sy.b[x.k]; else sy.b[x.k] = j; } };
     /* Écho de notre propre envoi (même après un redémarrage) : seul l'état de la synchro change. */
-    if (h !== null && envoye(x.k, h)) { sy.h[x.k] = h; base(x.j); oublierEnvoi(x.k, h); if (i >= 0) marquer(x.k, L[i]); const lh = x.k === 'cfg' ? hache(JSON.stringify(cfgLocal(d))) : i < 0 ? null : empreinte(L[i]); if (lh !== null && lh !== h) aRenvoyer = true; return; }
+    if (h !== null && envoye(x.k, h)) { sy.h[x.k] = h; base(x.j); oublierEnvoi(x.k, h); if (i >= 0) { marquer(x.k, L[i]); if (x.m && DATEES.includes(x.k[0]) && L[i].date > x.m + AVANCE_MIN && signalerFutur(x.k)) sauverMalDates(); } const lh = x.k === 'cfg' ? hache(JSON.stringify(cfgLocal(d))) : i < 0 ? null : empreinte(L[i]); if (lh !== null && lh !== h) aRenvoyer = true; return; }
     const loc = x.k === 'cfg' ? (d.users.length ? hache(JSON.stringify(cfgLocal(d))) : null) : i < 0 ? null : empreinte(L[i]);
     if (loc !== null && loc === h) { sy.h[x.k] = h; base(x.j); if (i >= 0) marquer(x.k, L[i]); return; }
     const enAttente = sy.init && loc !== null && loc !== sy.h[x.k]; // modification de cet appareil pas encore partie
@@ -169,6 +169,7 @@ function appliquer(docs, enLot) {
     if (nom === 'mouvements') mouv = true;
     if (i >= 0 && 'vcx'.includes(x.k[0])) renommerRefs(L[i], f);
     if (i >= 0) marquer(x.k, L[i]); poser(L, nom, i, id, f); marquer(x.k, f);
+    if (x.m && DATEES.includes(x.k[0]) && f.date > x.m + AVANCE_MIN && !f.dateOrigine && signalerFutur(x.k)) sauverMalDates();
     if (f !== r) C.modifie(f);
     if (r.num && /^[A-Z]-\d+$/.test(r.num)) { const P = r.num[0], n = parseInt(r.num.slice(2), 10); if (n > (d.meta.seq[P] || 0)) d.meta.seq[P] = n; }
   });
@@ -590,6 +591,7 @@ async function ouvrirCompte(u) {
   Store.set('dernier', u);
   const ch = await chargerBoutique(u.uid), l = await Store.get('lic_' + u.uid);
   compte = u; C.db = ch.db; sy = ch.sy; licFin = l ? l.fin : null; _ent = null; _entPr = null; aRedemander = [];
+  await chargerMalDates();
   if (!C.db.retours) C.db.retours = []; // boutique créée avant les retours
   const repris = reprendreSecours(u.uid) + reprendreSecours(u.uid, 'sas_journal_'), absents = manquantsAuChargement();
   journalDepart();
@@ -607,9 +609,11 @@ async function ouvrirCompte(u) {
     if (!h || !compte || compte.uid !== u.uid) return;
     const av = etat.ok + '|' + etat.raison;
     ecartHeure = h.now - Date.now(); // heure du serveur moins heure de l'appareil
+    if (lic.vu && lic.vu > h.now + 36e5) { avanceVue = Math.max(avanceVue, lic.vu - h.now); lic.vu = h.now; sauverMalDates(); } // 2.16.1 : l'appareil s'était cru dans le futur, le serveur fait foi
     lic.sol = Math.max(lic.sol || 0, h.now); lic.essai = h.essai || null; lic.hj = []; Store.set('lic', lic); // contact avec le serveur : le compteur de jours hors ligne repart de zéro
     verifierLicence();
-    if (av !== etat.ok + '|' + etat.raison) rendre();
+    const nf = chercherFuturs(h.now);
+    if (av !== etat.ok + '|' + etat.raison || nf) rendre();
     demarrerSync();
   }).catch(() => {});
   else FB.profil(u).catch(() => {});   // ancienne liaison Firebase : pas d'essai gratuit
@@ -643,7 +647,7 @@ function vueActivation() {
   if (r === 'horloge') {
     const vraie = etat.ecart ? new Date(Date.now() + etat.ecart) : null, f = x => dj(x.getTime()) + ' à ' + z2(x.getHours()) + 'h' + z2(x.getMinutes());
     return porte('<p class="ex">La date ou l’heure de cet appareil est fausse.</p><div class="carte">' + (vraie ? '<p>Cet appareil indique le <b>' + f(new Date()) + '</b>.<br>La bonne heure est le <b>' + f(vraie) + '</b>.</p>' : '') +
-      '<p class="petit doux" style="margin-top:8px">Vos ventes seraient enregistrées au mauvais jour. Ouvrez les réglages de l’appareil, activez « Régler l’heure automatiquement » et choisissez le fuseau d’Abidjan (GMT), puis appuyez sur Réessayer.</p></div>' +
+      '<p class="petit doux" style="margin-top:8px">Vos ventes seraient enregistrées au mauvais jour. Ouvrez les réglages de l’appareil, activez « Régler l’heure automatiquement » et choisissez le fuseau d’Abidjan (GMT), puis appuyez sur Réessayer.</p>' + (vraie ? '' : '<p class="petit doux" style="margin-top:8px">Si l’heure de l’appareil est déjà juste, connectez-le à Internet quelques secondes puis appuyez sur Réessayer : SAS STOCK vérifiera l’heure auprès du serveur.</p>') + '</div>' +
       '<button class="btn p large" style="margin-top:10px" data-a="ouvrirIci">Réessayer</button>');
   }
   if (r === 'attente') return porte('<p class="ex">Votre compte est créé. Il reste à activer votre licence.</p><div class="carte"><span class="petit doux gras">Votre adresse à envoyer à ' + esc(REVENDEUR.nom) + '</span>' + mail +
@@ -794,10 +798,81 @@ addEventListener('storage', e => { if (e.key === 'sas_fenetre' && e.newValue && 
   demarrerSync = function () { if (autreFenetre) return; demarrerSyncBase(); };
 }
 A.ouvrirIci = () => location.reload();
+
+/* 2.16.1 — Heure de l'appareil avancée pendant un travail hors ligne.
+   1) Au retour du réseau, l'heure du serveur fait foi : un appareil qui s'était cru dans le futur
+      n'est plus bloqué sur l'écran « heure fausse » une fois l'heure remise à l'heure juste.
+   2) Une pièce ne peut pas avoir été faite APRÈS son arrivée sur le serveur (m) ni après l'heure
+      réelle du serveur : ces pièces sont repérées sans fausse alerte.
+   3) Le gérant corrige leur date en un geste ; la date d'origine est gardée dans la pièce. */
+const AVANCE_MIN = 30 * 6e4;
+let malDates = {}, avanceVue = 0, mdUid = null;
+async function chargerMalDates() {
+  malDates = {}; avanceVue = 0; mdUid = compte ? compte.uid : null; if (!compte) return;
+  try { const o = await Store.get(cle('maldates')); if (o && mdUid === compte.uid) { malDates = o.k || {}; avanceVue = o.av || 0; } } catch (e) {}
+}
+function sauverMalDates() { if (!compte || mdUid !== compte.uid) return; try { Store.set(cle('maldates'), { k: malDates, av: avanceVue }); } catch (e) {} }
+function signalerFutur(k) { if (!malDates[k]) { malDates[k] = 1; return true; } return false; }
+/* toutes les pièces datées après l'heure réelle (serveur) */
+function chercherFuturs(reel) {
+  const d = C.db; if (!d || !reel) return 0; let n = 0;
+  for (const p of DATEES) for (const x of (d[LISTES[p]] || [])) if (x && x.date > reel + AVANCE_MIN && signalerFutur(p + '_' + x.id)) n++;
+  if (n) sauverMalDates(); return n;
+}
+/* pièces signalées encore présentes et toujours mal datées */
+function piecesMalDatees() {
+  const out = [], d = C.db; if (!d) return out;
+  for (const k in malDates) { const p = k[0], L = d[LISTES[p]]; if (!L) continue; const x = L.find(y => y.id === k.slice(2)); if (x && !x.dateOrigine) out.push({ k, p, x }); }
+  return out;
+}
+function bandeauDates() {
+  if (!S.user || !admin() || S.vue !== 'accueil') return '';
+  const L = piecesMalDatees(), nv = L.filter(o => o.p === 'v').length; if (!L.length) return '';
+  return '<div class="bandeau" style="border-radius:12px;margin-bottom:10px"><span><b>' + (nv ? nv + ' vente' + (nv > 1 ? 's' : '') : L.length + ' opération' + (L.length > 1 ? 's' : '')) + '</b> ' + (nv > 1 || (!nv && L.length > 1) ? 'ont' : 'a') + ' été enregistrée' + ((nv || L.length) > 1 ? 's' : '') + ' avec une date dans le futur (heure de l’appareil fausse).</span> <button class="btn mini p" data-a="corrigerDates">Corriger les dates</button></div>';
+}
+/* écart proposé : l'avance de l'horloge mesurée au retour du réseau, sinon de quoi ramener la plus récente à maintenant */
+function ecartPropose(L, reel) {
+  const max = Math.max.apply(null, L.map(o => o.x.date));
+  const auPlus = max - reel; // décalage minimal pour que plus rien ne soit dans le futur
+  return avanceVue > 0 && avanceVue >= auPlus - AVANCE_MIN ? avanceVue : auPlus;
+}
+const dureeTxt = ms => { const th = Math.round(ms / 36e5), j = Math.floor(th / 24), h = th % 24; return (j ? j + ' jour' + (j > 1 ? 's' : '') : '') + (j && h ? ' et ' : '') + (h || !j ? h + ' heure' + (h > 1 ? 's' : '') : ''); };
+A.corrigerDates = () => {
+  const L = piecesMalDatees(); if (!L.length) { rendre(); return; }
+  const reel = Date.now() + (ecartHeure || 0), e = ecartPropose(L, reel);
+  const noms = { v: 'vente', c: 'achat', r: 'paiement', e: 'dépense', m: 'mouvement de stock', x: 'retour' }, compteP = {};
+  L.forEach(o => { compteP[o.p] = (compteP[o.p] || 0) + 1; });
+  const det = Object.keys(compteP).filter(p => p !== 'm').map(p => compteP[p] + ' ' + noms[p] + (compteP[p] > 1 ? 's' : '')).join(', ');
+  const ex = L.filter(o => o.p === 'v').sort((a, b) => a.x.date - b.x.date).slice(0, 3).map(o => '<li>' + esc(o.x.num || '') + ' : ' + dh(o.x.date) + ' → <b>' + dh(Math.min(o.x.date - e, reel)) + '</b></li>').join('');
+  ouvrir('Corriger les dates', '<div class="carte"><p>' + esc(det || L.length + ' opérations') + ' portent une date dans le futur : l’heure de l’appareil était en avance quand elles ont été saisies.</p>' +
+    '<p style="margin-top:8px">SAS STOCK propose de les reculer de <b>' + esc(dureeTxt(e)) + '</b>' + (avanceVue > 0 ? ' (avance de l’horloge mesurée au retour d’Internet)' : '') + '.</p>' +
+    (ex ? '<ul class="petit" style="margin:8px 0 0 18px">' + ex + '</ul>' : '') +
+    '<p class="petit doux" style="margin-top:8px">Les numéros de facture, les montants et le stock ne changent pas. La date d’origine reste notée dans chaque pièce.</p></div>' +
+    '<button class="btn p large" style="margin-top:10px" data-a="appliquerDates" data-e="' + Math.round(e) + '">Corriger les dates</button>' +
+    '<button class="btn large" style="margin-top:8px" data-a="fermer">Plus tard</button>');
+};
+A.appliquerDates = d => {
+  const L = piecesMalDatees(); if (!L.length) { fermer(); rendre(); return; }
+  const e = +d.e, reel = Date.now() + (ecartHeure || 0), maintenant = Date.now(), listes = new Set();
+  if (!(e > 0)) return;
+  L.forEach(({ k, p, x }) => {
+    marquer(k, x); // l'ancien mois de la pièce sera réécrit
+    const av = x.date; x.dateOrigine = av; x.dateCorrigeeLe = maintenant;
+    const recule = t => (typeof t === 'number' && t > reel + AVANCE_MIN) ? Math.min(t - e, reel) : t;
+    x.date = Math.min(av - e, reel);
+    Object.keys(x).forEach(f => { if (f !== 'dateOrigine' && f !== 'dateCorrigeeLe' && f !== 'date' && /Le$/.test(f)) x[f] = recule(x[f]); });
+    C.modifie(x); MOISC.delete(x); marquer(k, x); listes.add(LISTES[p]);
+    delete malDates[k];
+  });
+  listes.forEach(n => C.db[n].sort((a, b) => a.date - b.date));
+  avanceVue = 0; sauverMalDates();
+  sauver(true); fermer(); toast(L.filter(o => o.p !== 'm').length + ' date(s) corrigée(s).'); rendre();
+};
+RESERVE_GERANT.A.push('corrigerDates', 'appliquerDates');
 A.tiersPlus = () => { S.f.tmax = (S.f.tmax || 60) + 300; const el = $('#tl'); if (el) el.innerHTML = listeTiers(); };
 /* 2.16.0 : fichiers de deux versions mélangés (mise à jour interrompue) : on ne démarre pas sur
    un mélange. On vide le cache de l'application et on recharge ; sans réseau, on le dit. */
-const V3 = '2.16.0';
+const V3 = '2.16.1';
 function versionsCoherentes() {
   if (VERSION === V3 && C.V === V3) return true;
   let tente = false; try { tente = sessionStorage.getItem('sas_maj') === V3; sessionStorage.setItem('sas_maj', V3); } catch (e) {}
