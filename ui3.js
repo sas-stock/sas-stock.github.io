@@ -77,7 +77,7 @@ function dedoublonner(d, seulement) { // deux appareils hors ligne peuvent crée
    côté a changé est gardé, et les listes d'éléments (sommes dues, utilisateurs, dépôts…) sont
    réunies. À l'envoi, l'écriture est contrôlée par le serveur (transaction) : un appareil qui
    revient d'une coupure ne peut plus écraser ce qu'un autre a écrit pendant ce temps. */
-const avecBase = k => k === 'cfg' || (k[1] === '_' && 'atki'.includes(k[0]));
+const avecBase = k => k === 'cfg' || (k[1] === '_' && 'atkib'.includes(k[0])); // b : commandes fournisseur (2.18.0)
 const estObj = o => o && typeof o === 'object' && !Array.isArray(o);
 const canon = v => JSON.stringify(v, (k, x) => estObj(x) ? Object.keys(x).sort().reduce((o, c) => { o[c] = x[c]; return o; }, {}) : x);
 const pareil = (a, b) => a === b || canon(a) === canon(b);
@@ -581,6 +581,24 @@ function demarrerSync() {
   }, () => { arret = null; majSync('erreur'); });
   if (etat.ok) pousser();
 }
+/* 2.18.0 : les modules du gérant (achats et commandes fournisseur, comptabilité) ne sont chargés que quand une
+   boutique s'ouvre : la page de présentation d'une première visite s'affiche plus vite sur un réseau lent.
+   Ils sont chargés AVANT les données de la boutique (leurs listes doivent exister au chargement), puis protégés
+   (actions réservées au gérant). Fichier manquant : on ne charge pas la boutique à moitié. */
+const MODULES_TARDIFS = ['simul.js', 'bcs.js', 'compta.js'];
+let modulesCharges = null;
+const modulesOk = new Set(); // un fichier déjà exécuté n'est jamais rechargé (il s'emballerait deux fois)
+function chargerModules() {
+  if (window.__DEMO || typeof C.compta === 'function' && typeof C.bc === 'function' && typeof C.comptaDroit === 'function') return Promise.resolve(true);
+  if (!modulesCharges) modulesCharges = MODULES_TARDIFS.reduce((p, f) => p.then(ok => ok && (modulesOk.has(f) || new Promise(res => {
+    const s = document.createElement('script'); s.src = f; s.onload = () => { modulesOk.add(f); res(true); }; s.onerror = () => { s.remove(); res(false); }; document.body.appendChild(s);
+  }))), Promise.resolve(true)).then(ok => { if (ok) protegerActions(); else modulesCharges = null; return ok; });
+  return modulesCharges;
+}
+function modulesManquants() {
+  try { if (navigator.onLine !== false && 'caches' in window && !sessionStorage.getItem('sas_modules_rl')) { sessionStorage.setItem('sas_modules_rl', '1'); caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k)))).finally(() => location.reload()); return; } } catch (e) {}
+  document.body.innerHTML = '<div style="max-width:420px;margin:15vh auto;padding:22px;font:16px system-ui;text-align:center;color:#10261F"><b style="font-size:1.2rem">Mise à jour incomplète</b><p>Une partie de l’application n’a pas pu être chargée. Vos données sont intactes sur cet appareil. Connectez-vous à Internet puis rouvrez SAS STOCK.</p></div>';
+}
 async function ouvrirCompte(u) {
   if (arret) arret(); if (arretLic) arretLic(); arret = arretLic = null;
   clearTimeout(tSauve); clearTimeout(tPousse); clearTimeout(tReessai);
@@ -588,6 +606,8 @@ async function ouvrirCompte(u) {
   compte = null; // personne n'écrit pendant le chargement
   S.user = null; S.pinU = null; S.pin = ''; S.panier = panierVide(); S.ach = null; S.vue = 'accueil'; licFin = null; syncEtat = 'attente';
   if (!u) { C.db = C.vide(); sy = { h: {}, last: 0, init: false }; etat = { ok: false, raison: 'compte' }; rendre(); return; }
+  if (!(await chargerModules()) && !(await chargerModules())) { modulesManquants(); return; }
+  try { sessionStorage.removeItem('sas_modules_rl'); } catch (e) {}
   Store.set('dernier', u);
   const ch = await chargerBoutique(u.uid), l = await Store.get('lic_' + u.uid);
   compte = u; C.db = ch.db; sy = ch.sy; licFin = l ? l.fin : null; _ent = null; _entPr = null; aRedemander = [];
@@ -887,7 +907,7 @@ A.copiePlusTard = () => { try { localStorage.setItem(clePlusTard(), String(Date.
 A.tiersPlus = () => { S.f.tmax = (S.f.tmax || 60) + 300; const el = $('#tl'); if (el) el.innerHTML = listeTiers(); };
 /* 2.16.0 : fichiers de deux versions mélangés (mise à jour interrompue) : on ne démarre pas sur
    un mélange. On vide le cache de l'application et on recharge ; sans réseau, on le dit. */
-const V3 = '2.17.0';
+const V3 = '2.18.0';
 function versionsCoherentes() {
   if (VERSION === V3 && C.V === V3) return true;
   let tente = false; try { tente = sessionStorage.getItem('sas_maj') === V3; sessionStorage.setItem('sas_maj', V3); } catch (e) {}

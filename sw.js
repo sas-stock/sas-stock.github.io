@@ -1,6 +1,6 @@
 /* SAS STOCK — fonctionnement hors ligne. Changer VERSION à chaque mise à jour. */
-const VERSION = 'sas-stock-2.17.0';
-const FICHIERS = ['./', 'index.html', 'lic.js', 'core.js', 'ui.js', 'ui2.js', 'ui3.js', 'fb.js', 'facture.js', 'plus.js', 'retours.js', 'classement.js', 'lots.js', 'inventaire.js', 'relances.js', 'commandes.js', 'notif.js', 'tarifs.js', 'vitrine.js', 'consent.js', 'theme.js', 'theme-pages.js', 'theme.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable.png'];
+const VERSION = 'sas-stock-2.18.0';
+const FICHIERS = ['./', 'index.html', 'lic.js', 'core.js', 'ui.js', 'ui2.js', 'ui3.js', 'fb.js', 'facture.js', 'plus.js', 'retours.js', 'classement.js', 'lots.js', 'inventaire.js', 'simul.js', 'bcs.js', 'playstore.js', 'relances.js', 'commandes.js', 'compta.js', 'notif.js', 'tarifs.js', 'vitrine.js', 'consent.js', 'theme.js', 'theme-pages.js', 'theme.css', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable.png'];
 /* 2.15.0 : la liaison avec le serveur (Firebase) est gardée dès l'installation. Avant, elle
    n'était gardée qu'après un premier usage : la première ouverture hors ligne après chaque mise
    à jour démarrait sans elle, et les ventes ne partaient plus avant la réouverture suivante. */

@@ -1,6 +1,6 @@
 /* SAS STOCK — interface (1/2) : base, entrée, caisse, stock */
 'use strict';
-const PUB = '2116e0b208d4db7cfce3401dc53b81191723cdcb91f21d4fd3973a175b655a2e2ac8d562e0c01024b5a374ecc614a3cb4bffdd064dce394bf091721d60fa62f0', VERSION = '2.17.0', UNITES = ['pièce', 'paire', 'jeu', 'carton', 'paquet', 'sac', 'litre', 'bidon', 'kg', 'mètre', 'rouleau'], REVENDEUR = { nom: 'SAS TECH', tel: '07 48 67 13 34', tel2: '+2250748671334', mail: 'contact@sas-stock.com' };
+const PUB = '2116e0b208d4db7cfce3401dc53b81191723cdcb91f21d4fd3973a175b655a2e2ac8d562e0c01024b5a374ecc614a3cb4bffdd064dce394bf091721d60fa62f0', VERSION = '2.18.0', UNITES = ['pièce', 'paire', 'jeu', 'carton', 'paquet', 'sac', 'litre', 'bidon', 'kg', 'mètre', 'rouleau'], REVENDEUR = { nom: 'SAS TECH', tel: '07 48 67 13 34', tel2: '+2250748671334', mail: 'contact@sas-stock.com' };
 const C = CORE;
 let lic = {}, etat = { ok: false, raison: 'aucune' };
 const S = { user: null, vue: 'accueil', per: { k: 'jour' }, panier: panierVide(), ach: null, f: {}, pinU: null, pin: '' };
@@ -270,7 +270,7 @@ function vueConnexion() {
   const us = C.db.users.filter(u => u.actif !== false);
   if (us.length === 1 && !S.pinU) S.pinU = us[0].id;
   const u = S.pinU && C.user(S.pinU);
-  if (!u) return porte('<p class="ex">Qui utilise la caisse ?</p><div class="liste">' + us.map(x => '<button class="ligne" data-a="choisirU" data-id="' + esc(x.id) + '"><div class="f"><b>' + esc(x.nom) + '</b><span>' + (x.role === 'gerant' ? 'Gérant' : 'Caisse') + '</span></div></button>').join('') + '</div>');
+  if (!u) return porte('<p class="ex">Qui utilise la caisse ?</p><div class="liste">' + us.map(x => '<button class="ligne" data-a="choisirU" data-id="' + esc(x.id) + '"><div class="f"><b>' + esc(x.nom) + '</b><span>' + (x.role === 'gerant' ? 'Gérant' : x.role === 'comptable' ? 'Comptable' : x.role === 'gestionnaire' ? 'Gestionnaire' : 'Caisse') + '</span></div></button>').join('') + '</div>');
   let pts = ''; for (let i = 0; i < u.pinLen; i++) pts += '<i class="' + (i < S.pin.length ? 'on' : '') + '"></i>';
   return porte('<div class="carte"><h2 class="centre">' + esc(u.nom) + '</h2><p class="centre doux petit">' + (typeof attenteCode === 'function' && attenteCode(u.id) > 0 ? 'Trop d’essais. Réessayez dans ' + dureeAttente(attenteCode(u.id)) + '.' : 'Entrez votre code secret') + '</p><div class="pin">' + pts + '</div><div class="clavier">' +
     [1, 2, 3, 4, 5, 6, 7, 8, 9].map(d => '<button data-a="touche" data-d="' + d + '">' + d + '</button>').join('') +

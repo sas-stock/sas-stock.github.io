@@ -8,7 +8,7 @@
       meta: { shop: { nom: '', tel: '', adresse: '', pied: 'Merci de votre confiance.' },
               opt: { venteSansStock: false, prixLibre: false, remiseCaisse: false }, seq: { V: 0, A: 0, R: 0, T: 0, C: 0 }, sauvegarde: 0, cree: Date.now() },
       users: [], depots: [], familles: [], articles: [], stock: {}, tiers: [],
-      ventes: [], achats: [], reglements: [], depenses: [], mouvements: [], retours: [], commandes: [] };
+      ventes: [], achats: [], reglements: [], depenses: [], mouvements: [], retours: [], commandes: [], tresor: [] };
   };
   C.uid = function () { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); };
 
@@ -18,7 +18,7 @@
      passait plus d'une seconde par écran. On les calcule maintenant en une passe et
      on les garde jusqu'à la prochaine modification. */
   C.rev = 0;
-  C.V = '2.17.0'; // version de ce fichier (contrôlée au démarrage)
+  C.V = '2.18.0'; // version de ce fichier (contrôlée au démarrage)
   var _soldes = null, _rapports = {}, _sig = '', _vieuxD = null, _vieuxJ = null;
   C.touche = function () { C.rev++; _soldes = null; _rapports = {}; _vieuxD = _vieuxJ = null; };
   C.modifie = C.modifie || function () {}; // la synchro (ui3.js) note les enregistrements modifiés sur place
@@ -439,6 +439,7 @@
     if (!(paye >= 0) || paye > total) throw err('Le montant payé doit être compris entre 0 et ' + total + '.');
     var ac = { id: C.uid(), num: C.numero('A'), date: o.date || Date.now(), userId: o.userId, fournisseurId: o.fournisseurId, depotId: o.depotId,
                ref: o.ref || '', lignes: lignes, total: total, paye: paye, annule: false };
+    if (paye > 0 && o.mode && o.mode !== 'Espèces') ac.mode = o.mode;
     lignes.forEach(function (l) { // coût moyen pondéré
       var a = C.article(l.articleId), avant = Math.max(0, C.qteTot(a.id));
       l.paAvant = a.pa || 0;
@@ -466,7 +467,7 @@
       var dernier = !C.db.achats.some(function (x) { return x !== ac && !x.annule && x.date >= ac.date && x.lignes.some(function (y) { return y.articleId === a.id; }); });
       if (dernier && l.paAvant != null && (l.paApres == null || a.pa === l.paApres)) a.pa = l.paAvant;
       else if (apres > 0) {
-        var x2 = (Q * (a.pa || 0) - l.qte * l.pu) / apres;
+        var x2 = (Q * (a.pa || 0) - l.qte * (l.pu + (l.fr || 0))) / apres; // l.fr : part des frais comptée dans le prix d'achat (2.18.0)
         if (isFinite(x2) && x2 >= 0) a.pa = Math.round(x2); else if (l.paAvant != null) a.pa = l.paAvant; // calcul impossible : prix d'avant l'achat
       } else if (l.paAvant != null) a.pa = l.paAvant;
       qRestant[a.id] = Math.max(0, apres);
@@ -508,8 +509,91 @@
     C.touche();
     if (!o.libelle) throw err('Indiquez le motif de la dépense.');
     if (!(o.montant > 0)) throw err('Indiquez un montant.');
-    var d = { id: C.uid(), date: Date.now(), userId: o.userId, libelle: o.libelle, categorie: o.categorie || 'Divers', montant: o.montant };
+    var d = { id: C.uid(), date: o.date || Date.now(), userId: o.userId, libelle: o.libelle, categorie: o.categorie || 'Divers', montant: o.montant };
+    if (o.mode && o.mode !== 'Espèces') d.mode = o.mode;
+    if (o.beneficiaire) d.beneficiaire = o.beneficiaire;
+    if (o.paye === false) d.paye = false; // dépense pas encore payée : elle compte dans les charges, pas encore dans la caisse
     C.db.depenses.push(d); return d;
+  };
+  C.payerDepense = function (id, o) {
+    C.touche();
+    var d = par(C.db.depenses, id);
+    if (!d || d.annule) throw err('Dépense introuvable.');
+    if (d.paye !== false) throw err('Cette dépense est déjà payée.');
+    d.paye = true; d.payeLe = o.date || Date.now(); d.payePar = o.userId; if (o.mode && o.mode !== 'Espèces') d.mode = o.mode; else delete d.mode; C.modifie(d);
+    return d;
+  };
+  C.annulerDepense = function (id, userId) { // une dépense n'est jamais effacée : elle est annulée, avec qui et quand
+    C.touche();
+    var d = par(C.db.depenses, id);
+    if (!d || d.annule) throw err('Dépense déjà annulée.');
+    d.annule = true; d.annulePar = userId; d.annuleLe = Date.now(); C.modifie(d);
+  };
+
+  /* ---------- trésorerie (module Comptabilité) ----------
+     Les soldes de la caisse (et des autres moyens, si on les déclare) sont calculés à partir des opérations existantes
+     (ventes, règlements, achats, dépenses, retours, payé non livré) et des opérations propres à la caisse (dépôts,
+     apports, retraits, entrées et sorties diverses, points du soir). Rien n'est recopié : pas de double enregistrement. */
+  C.listeTresor = function () { return C.db.tresor || (C.db.tresor = []); };
+  C.compta = function () { return (C.db.meta.opt || {}).compta || null; };
+  C.opTresor = function (o) {
+    C.touche();
+    var T = ['transfert', 'frais', 'apport', 'retrait', 'entree', 'sortie', 'point'];
+    if (T.indexOf(o.type) < 0) throw err('Opération inconnue.');
+    var x = { id: C.uid(), type: o.type, date: o.date || Date.now(), userId: o.userId, libelle: String(o.libelle || '').trim() };
+    if (o.type === 'point') {
+      if (!o.lignes || !o.lignes.length) throw err('Rien à compter.');
+      x.lignes = o.lignes.map(function (l) { var y = { mode: l.mode, theo: Math.round(l.theo), reel: Math.round(l.reel) }; if (l.billets) y.billets = l.billets; return y; });
+      if (o.fond != null) x.fond = Math.round(o.fond);
+    } else {
+      if (!(o.montant > 0)) throw err('Indiquez un montant.');
+      if (!o.mode) throw err('Choisissez d’où vient l’argent.');
+      x.montant = Math.round(o.montant); x.mode = o.mode;
+      if (o.type === 'transfert') {
+        if (!o.vers || o.vers === o.mode) throw err('Choisissez où va l’argent.');
+        x.vers = o.vers; if (o.frais > 0) x.frais = Math.round(o.frais);
+      }
+      if ((o.type === 'sortie' || o.type === 'entree') && !x.libelle) throw err('Indiquez le motif.');
+    }
+    C.listeTresor().push(x); return x;
+  };
+  C.annulerOpTresor = function (id, userId) {
+    C.touche();
+    var x = par(C.listeTresor(), id);
+    if (!x || x.annule) throw err('Opération déjà annulée.');
+    x.annule = true; x.annulePar = userId; x.annuleLe = Date.now();
+  };
+  C.flux = function () { // tous les mouvements d'argent, signés, par moyen de paiement
+    var F = [], db = C.db, E = 'Espèces';
+    function f(date, mode, m, lib, src, id, ref) { if (m) F.push({ date: date, mode: mode || E, m: m, lib: lib, src: src, id: id, ref: ref || '' }); }
+    db.ventes.forEach(function (v) { if (v.annule) return; f(v.date, v.mode, v.paye - (v.avance || 0) - (v.avanceCompte || 0), 'Vente' + (v.clientId ? ' · ' + ((C.tiers(v.clientId) || {}).nom || '') : ''), 'vente', v.id, v.num); });
+    C.listeRetours().forEach(function (r) { if (!r.annule && r.mode === 'espece') f(r.date, E, -r.total, 'Remboursement au client', 'retour', r.id, r.num); });
+    db.reglements.forEach(function (r) { var n = (C.tiers(r.tiersId) || {}).nom || ''; f(r.date, r.mode, r.type === 'client' ? r.montant : -r.montant, (r.type === 'client' ? 'Règlement de ' : 'Paiement à ') + n, 'reglement', r.id, r.num); });
+    db.achats.forEach(function (a) { if (!a.annule) f(a.date, a.mode, -a.paye, 'Achat · ' + ((C.tiers(a.fournisseurId) || {}).nom || ''), 'achat', a.id, a.num); });
+    db.depenses.forEach(function (d) { if (!d.annule && d.paye !== false) f(d.payeLe || d.date, d.mode, -d.montant, 'Dépense : ' + d.libelle, 'depense', d.id); });
+    C.listeCommandes().forEach(function (k) {
+      f(k.date, k.mode, k.paye, 'Payé non livré · ' + ((C.tiers(k.clientId) || {}).nom || ''), 'commande', k.id, k.num);
+      (k.rendus || []).forEach(function (x) { f(x.date, E, -x.montant, 'Rendu au client', 'commande', k.id, k.num); });
+    });
+    C.listeTresor().forEach(function (x) {
+      if (x.annule || x.type === 'od' || x.type === 'cloture') return; // OD et clôtures : pas de mouvement d'argent
+      if (x.type === 'point') { x.lignes.forEach(function (l) { f(x.date, l.mode, l.reel - l.theo, l.reel > l.theo ? 'Surplus constaté au comptage' : 'Manque constaté au comptage', 'point', x.id); }); return; }
+      if (x.type === 'transfert') {
+        f(x.date, x.mode, -x.montant, 'Dépôt vers ' + x.vers + (x.libelle ? ' : ' + x.libelle : ''), 'tresor', x.id); f(x.date, x.vers, x.montant, 'Reçu de ' + x.mode, 'tresor', x.id);
+        if (x.frais) f(x.date, x.mode, -x.frais, 'Frais du dépôt', 'tresor', x.id);
+        return;
+      }
+      var L = { frais: 'Frais', apport: 'Apport du propriétaire', retrait: 'Retrait du propriétaire', entree: 'Entrée', sortie: 'Sortie' }[x.type];
+      f(x.date, x.mode, x.type === 'apport' || x.type === 'entree' ? x.montant : -x.montant, L + (x.libelle ? ' : ' + x.libelle : ''), 'tresor', x.id);
+    });
+    return F.sort(function (a, b) { return a.date - b.date; });
+  };
+  C.soldesTresor = function (a) { // solde de chaque moyen à la date a (maintenant par défaut), depuis la mise en route
+    var c = C.compta(); if (!c) return null;
+    var s = {}, k; a = a || Date.now();
+    for (k in (c.ouverture || {})) s[k] = c.ouverture[k] || 0;
+    C.flux().forEach(function (x) { if (x.date >= c.depart && x.date <= a) s[x.mode] = (s[x.mode] || 0) + x.m; });
+    return s;
   };
 
   /* ---------- rapports ---------- */
@@ -583,7 +667,13 @@
       if (!dans(r)) return;
       if (r.type === 'client') { R.reglClients += r.montant; caisse(r.userId).enc += r.montant; mode(r.mode, r.montant); } else R.reglFourn += r.montant;
     });
-    db.depenses.forEach(function (d) { if (dans(d)) { R.depenses += d.montant; caisse(d.userId).dep += d.montant; } });
+    R.decDepenses = 0;
+    db.depenses.forEach(function (d) {
+      if (d.annule) return;
+      if (dans(d) && !d.incorpore) R.depenses += d.montant; // la charge compte le jour de la dépense ; frais incorporés au prix d'achat (2.18.0) : déjà dans le coût des articles vendus
+      var dp = d.payeLe || d.date; // l'argent sort le jour du paiement
+      if (d.paye !== false && dp >= de && dp <= a && (!userId || (d.payePar || d.userId) === userId)) { R.decDepenses += d.montant; caisse(d.payePar || d.userId).dep += d.montant; }
+    });
     R.encCommandes = 0; R.nbCommandes = 0;
     C.listeCommandes().forEach(function (k) { // payé non livré : l'argent entre le jour du paiement, ce qui est rendu sort le jour où il est rendu
       if (dans(k)) { R.encCommandes += k.paye; R.nbCommandes++; caisse(k.userId).enc += k.paye; if (k.paye > 0) mode(k.mode, k.paye); }
@@ -602,7 +692,7 @@
       f.nb++; f.total += x.total;
     });
     R.entrees = R.encVentes + R.reglClients + R.encCommandes + R.encAnnulees + R.annulAchats;
-    R.sorties = R.depenses + R.payeAchats + R.reglFourn + R.rembourses + R.annulVentes + R.payeAchatsAnnules;
+    R.sorties = R.decDepenses + R.payeAchats + R.reglFourn + R.rembourses + R.annulVentes + R.payeAchatsAnnules;
     R.soldeCaisse = R.entrees - R.sorties;
     R.caNet = R.ca - R.retours;
     R.marge = R.caNet - (R.cout - R.retoursCout);

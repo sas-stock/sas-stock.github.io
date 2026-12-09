@@ -30,8 +30,8 @@ V.journal = function () {
   }
   if (f.jtab === 'depenses') {
     const L = C.db.depenses.filter(dans).reverse();
-    return h + (L.length ? resume(L.length, 'dépense', L.reduce((s, d) => s + d.montant, 0)) + '<div class="liste">' + L.slice(0, 300).map(d =>
-      '<' + (admin() ? 'button data-a="supprDepense" data-id="' + esc(d.id) + '"' : 'div') + ' class="ligne"><div class="f"><b>' + esc(d.libelle) + '</b><span>' + esc(d.categorie + ', ' + dh(d.date) + ', ' + nomU(d.userId)) + '</span></div><div class="d"><b class="n">' + M(d.montant) + '</b></div></' + (admin() ? 'button' : 'div') + '>').join('') + '</div>'
+    return h + (L.length ? resume(L.length, 'dépense', L.reduce((s, d) => s + (d.annule ? 0 : d.montant), 0)) + '<div class="liste">' + L.slice(0, 300).map(d =>
+      '<' + (admin() ? 'button data-a="supprDepense" data-id="' + esc(d.id) + '"' : 'div') + ' class="ligne"><div class="f"><b>' + esc(d.libelle) + (d.annule ? ' <span class="etiq ko">Annulée</span>' : d.incorpore ? ' <span class="etiq">Dans le prix d’achat</span>' : d.paye === false ? ' <span class="etiq al">À payer</span>' : '') + '</b><span>' + esc(d.categorie + ', ' + dh(d.date) + ', ' + nomU(d.userId)) + '</span></div><div class="d"><b class="n">' + M(d.montant) + '</b></div></' + (admin() ? 'button' : 'div') + '>').join('') + '</div>'
       : '<div class="carte">' + vide('Aucune dépense sur cette période', 'Touchez « Dépense » pour en noter une.') + '</div>');
   }
   const L = C.db.reglements.filter(dans).reverse();
@@ -117,7 +117,7 @@ function formTiers(id, type, pour) {
     const dette = v.dette ? num(v.dette) : 0; if (v.dette && !(dette >= 0)) throw new Error('Montant déjà dû incorrect.');
     const n = { id: C.uid(), type, nom, tel: v.tel.trim() }; C.db.tiers.push(n);
     if (dette > 0) C.ajouterDette({ tiersId: n.id, montant: dette, note: 'Solde de départ', userId: S.user.id });
-    if (pour === 'panier') S.panier.clientId = n.id; if (pour === 'achat') S.ach.fournisseurId = n.id;
+    if (pour === 'panier') S.panier.clientId = n.id; if (pour === 'achat') S.ach.fournisseurId = n.id; if (pour === 'reception' && S.rec) S.rec.fournisseurId = n.id;
     toast(type === 'client' ? 'Client ajouté' : 'Fournisseur ajouté');
   });
 }
@@ -145,7 +145,7 @@ V.rapports = function () {
   let h = '<div class="titre"><h1>Rapports</h1></div>' + (tabs.length > 1 ? puces('rtab', tabs) : '') + (f.rtab === 'impayes' ? '' : barrePer()), c = '';
   const rien = '<div class="carte">' + vide('Rien sur cette période', 'Choisissez une autre période.') + '</div>';
   if (f.rtab === 'caisse') c = '<div class="deux"><div class="carte compte"><h2>Entrées d’argent</h2>' + cl('Ventes encaissées', M(R.encVentes)) + cl('Règlements des clients', M(R.reglClients)) + (R.encCommandes ? cl('Payé non livré', M(R.encCommandes)) : '') + cl('Total des entrées', M(R.entrees), 'tot') + '</div>' +
-    '<div class="carte compte" style="margin-top:0"><h2>Sorties d’argent</h2>' + cl('Dépenses', M(R.depenses)) + (admin() ? cl('Achats payés', M(R.payeAchats)) + cl('Règlements aux fournisseurs', M(R.reglFourn)) : '') + cl('Total des sorties', M(R.sorties), 'tot') + '</div></div>' +
+    '<div class="carte compte" style="margin-top:0"><h2>Sorties d’argent</h2>' + cl('Dépenses payées', M(R.decDepenses)) + (admin() ? cl('Achats payés', M(R.payeAchats)) + cl('Règlements aux fournisseurs', M(R.reglFourn)) : '') + cl('Total des sorties', M(R.sorties), 'tot') + '</div></div>' +
     '<div class="chiffre fort" style="margin-top:12px"><span>Argent qui doit être en caisse pour cette période</span><b class="n">' + M(R.soldeCaisse) + '</b><span>' + R.nbVentes + ' vente' + (R.nbVentes > 1 ? 's' : '') + ', dont ' + M(R.credit) + ' à crédit</span></div>';
   else if (f.rtab === 'resultat') { const val = C.valeurStock(null);
     c = '<div class="carte compte">' + cl('Chiffre d’affaires', M(R.ca)) + cl('Coût d’achat des articles vendus', '-' + M(R.cout)) + cl('Marge sur les ventes', M(R.marge), 'gras') + cl('Dépenses', '-' + M(R.depenses)) + cl('Bénéfice', M(R.benefice), 'tot ' + (R.benefice < 0 ? 'rouge' : 'vert')) + '</div>' +
@@ -169,7 +169,7 @@ V.reglages = function () {
   const plus = (a, l) => '<button class="btn mini" data-a="' + a + '">' + ic('ajout') + l + '</button>';
   return '<div class="titre"><h1>Réglages</h1></div>' +
     '<button class="ligne carte" data-a="formBoutique"><div class="f"><b>' + esc(sh.nom) + '</b><span>' + esc([sh.tel, sh.adresse, sh.rccm ? 'RCCM ' + sh.rccm : ''].filter(Boolean).join(', ') || 'Ajoutez téléphone, adresse et RCCM pour vos reçus') + '</span></div><span class="etiq">Modifier</span></button>' +
-    '<div class="deux">' + sect('Employés', plus('formUser', 'Ajouter un employé'), '<div class="liste">' + C.db.users.map(u => '<button class="ligne" data-a="formUser" data-id="' + esc(u.id) + '"><div class="f"><b>' + esc(u.nom) + '</b><span>' + (u.role === 'gerant' ? 'Gérant : voit tout' : 'Caisse : ne voit ni prix d’achat ni bénéfices') + '</span></div>' + (u.actif === false ? '<span class="etiq ko">Bloqué</span>' : '') + '</button>').join('') + '</div>') +
+    '<div class="deux">' + sect('Employés', plus('formUser', 'Ajouter un employé'), '<div class="liste">' + C.db.users.map(u => '<button class="ligne" data-a="formUser" data-id="' + esc(u.id) + '"><div class="f"><b>' + esc(u.nom) + '</b><span>' + (u.role === 'gerant' ? 'Gérant : voit tout' : u.role === 'comptable' ? 'Comptable : caisse et comptabilité' : u.role === 'gestionnaire' ? 'Gestionnaire : caisse et consultation de la comptabilité' : 'Caisse : ne voit ni prix d’achat ni bénéfices') + '</span></div>' + (u.actif === false ? '<span class="etiq ko">Bloqué</span>' : '') + '</button>').join('') + '</div>') +
     sect('Dépôts', plus('formDepot', 'Dépôt'), '<div class="liste">' + C.db.depots.map((d, i) => '<button class="ligne" data-a="formDepot" data-id="' + esc(d.id) + '"><div class="f"><b>' + esc(d.nom) + '</b><span>' + (i === 0 ? 'Point de vente : la caisse sort les articles d’ici' : 'Réserve') + '</span></div><div class="d"><b class="n">' + M(C.valeurStock(d.id).achat) + '</b></div></button>').join('') + '</div>') +
     sect('Familles d’articles', plus('formFamille', 'Famille'), C.db.familles.length ? '<div class="liste">' + C.db.familles.map(x => '<button class="ligne" data-a="formFamille" data-id="' + esc(x.id) + '"><div class="f"><b>' + esc(x.nom) + '</b><span>' + C.db.articles.filter(a => a.familleId === x.id && a.actif !== false).length + ' article(s)</span></div></button>').join('') + '</div>' : '<div class="carte">' + vide('Aucune famille', 'Classez vos articles : matelas, tapis, lits…') + '</div>') +
     sect('Règles de vente', '', '<div class="carte"><label class="coche"><input type="checkbox" data-ch="optVSS"' + (m.opt.venteSansStock ? ' checked' : '') + '><span>Autoriser la vente d’un article même si le stock est insuffisant</span></label>' +
@@ -196,7 +196,7 @@ function modaleLicence() {
 }
 function formUser(id) {
   const u = id ? C.user(id) : { role: 'caissier' };
-  const ch = [{ n: 'nom', l: 'Nom', v: u.nom, req: 1 }, { n: 'role', l: 'Rôle', t: 'select', v: u.role, opts: [['caissier', 'Caissier ou vendeur'], ['gerant', 'Gérant (voit tout)']] }, { n: 'pin', l: id ? 'Nouveau code secret (vide = garder l’actuel)' : 'Code secret (4 à 6 chiffres)', t: 'pin', req: !id }];
+  const ch = [{ n: 'nom', l: 'Nom', v: u.nom, req: 1 }, { n: 'role', l: 'Rôle', t: 'select', v: u.role, opts: [['caissier', 'Caissier ou vendeur'], ['gerant', 'Gérant (voit tout)'], ['comptable', 'Comptable (caisse + comptabilité)'], ['gestionnaire', 'Gestionnaire (caisse + consultation de la comptabilité)']] }, { n: 'pin', l: id ? 'Nouveau code secret (vide = garder l’actuel)' : 'Code secret (4 à 6 chiffres)', t: 'pin', req: !id }];
   if (id) ch.push({ n: 'bloque', l: 'Bloquer l’accès de cette personne', t: 'coche', v: u.actif === false },
     { t: 'texte', l: 'Conseil : si cette personne connaît le compte Google de la boutique, changez le mot de passe de ce compte Google et choisissez « Se déconnecter de tous les appareils ».' });
   formulaire(id ? 'Modifier ' + u.nom : 'Nouvel employé', ch, v => {
